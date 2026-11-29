@@ -1,0 +1,1699 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>教室偷吃比赛</title>
+<style>
+  :root { color-scheme: dark; font-family: system-ui, sans-serif; color: #f4f5f7; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #172536; overflow: hidden; user-select: none; }
+  canvas { display: block; width: 100%; height: 100%; }
+  #shade, #flash, #hud, #menu { position: fixed; inset: 0; }
+  #shade, #flash, #wallet, #wallet *, #hud, #hud *,
+  #menu, #menu *, #selection, #selection *, #stageHeader, #stageHeader * { pointer-events: none; }
+  #menu button { pointer-events: auto; }
+  #shade { background: radial-gradient(ellipse at 52% 47%, transparent 35%, #07132188 100%); }
+  #flash { opacity: 0; background: radial-gradient(ellipse, #f42e3925, #f32949bd); }
+  #hud { display: grid; grid-template-columns: 1fr auto; align-content: start; gap: 18px; padding: clamp(16px, 3vw, 42px); }
+  #hud[hidden], #menu[hidden] { display: none; }
+  .label { color: #e2e8ed; display: block; font-size: 12px; letter-spacing: .13em; text-shadow: 0 1px 6px #111; }
+  .value { font-weight: 800; font-size: clamp(24px, 5vw, 43px); font-variant-numeric: tabular-nums; text-shadow: 0 2px 9px #101925; }
+  #lives { color: #ff9281; letter-spacing: .12em; }
+  #scoreBox { text-align: right; margin-top: 46px; }
+  #topActions { position: fixed; z-index: 2; top: clamp(16px, 3vw, 42px); right: clamp(16px, 3vw, 42px); display: flex; align-items: center; gap: 8px; pointer-events: none; }
+  #pauseButton { pointer-events: auto; padding: 7px 10px; border: 1px solid #c2d1df65; background: #182638e8; color: #f4f5f7; font-size: 13px; }
+  #pauseButton:hover { background: #314357; }
+  #pauseMenu { width: min(320px, calc(100% - 32px)); padding: 24px; border: 1px solid #d2e4f055; border-radius: 16px; background: #192737e8; color: #f4f5f7; box-shadow: 0 18px 60px #070f1ba6; text-align: center; }
+  #pauseMenu::backdrop { background: #101c2a79; backdrop-filter: blur(7px); }
+  #pauseMenu h2 { margin: 0 0 18px; font-size: 24px; }
+  #pauseMenu button { display: block; width: 100%; margin-top: 9px; }
+  #pauseMenu .secondary { background: #2b3c4c; color: #f4f5f7; }
+  #pauseMenu .secondary:hover { background: #3a5065; }
+  #wallet { color: #ffe19b; padding: 7px 12px; border: 1px solid #fbd08250; border-radius: 8px; background: #182638e8; font-weight: 700; pointer-events: none; }
+  #menu #roundCoins { color: #ffda8b; font-weight: 650; }
+  #score { color: #ffda8b; }
+  .controlsHint { position: fixed; bottom: 18px; left: 50%; width: max-content; max-width: calc(100% - 24px); transform: translateX(-50%); padding: 9px 14px; text-align: center; background: #172334d9; border: 1px solid #c2d1df38; border-radius: 8px; font-size: clamp(10px, 2.3vw, 13px); }
+  #carryBar, #foodSlots { position: fixed; bottom: 58px; left: 50%; width: max-content; max-width: calc(100% - 24px); transform: translateX(-50%); }
+  #carryBar { padding: 9px 14px; border-radius: 8px; border: 1px solid #c2d1df38; background: #172334e8; font-size: 13px; }
+  #selection #choice { bottom: 108px; }
+  #foodSlots { display: flex; gap: 8px; }
+  .foodSlot { flex: 1; min-width: 0; width: clamp(84px, 22vw, 145px); padding: 8px; border: 1px solid #c2d1df38; border-radius: 8px; background: #172334ed; font-size: 12px; }
+  .foodSlot.active { border-color: #ffda8b; box-shadow: 0 0 12px #ffda8b38; }
+  .foodSlot.done { opacity: .58; }
+  .foodSlot progress { display: block; width: 100%; height: 8px; margin: 4px 0; accent-color: #ffda8b; }
+  @media (max-width: 520px) {
+    #carryBar, #foodSlots { bottom: 70px; }
+    #selection #choice { bottom: 126px; }
+  }
+  #menu { display: grid; align-items: center; background: linear-gradient(95deg, #101b2af2, #111d2bb0 40%, #111d2b1a 85%); padding: clamp(22px, 8vw, 110px); }
+  #selection { position: fixed; inset: 0; pointer-events: none; text-align: center; }
+  #stageHeader { position: fixed; top: 5%; left: 50%; width: min(88%, 740px); transform: translateX(-50%); text-align: center; }
+  #stageTitle { margin: 0; font-size: clamp(17px, 2.6vw, 32px); line-height: 1.35; text-shadow: 0 2px 10px #111b29; }
+  #stageHint { width: fit-content; max-width: 100%; margin: 10px auto 0; }
+  @media (max-width: 1100px) {
+    #stageHeader { top: calc(clamp(16px, 3vw, 42px) + 44px); }
+  }
+  #choice { position: absolute; bottom: max(64px, 9%); left: 50%; transform: translateX(-50%); width: max-content; max-width: 90%; min-width: 200px; }
+  #stageHint, #choice { padding: 10px 15px; border: 1px solid #c2d1df38; border-radius: 9px; background: #142232ed; }
+  #choice strong, #choice span { display: block; }
+  #choice strong { color: #ffda8b; margin-bottom: 4px; }
+  #choice span { color: #e2e8ed; font-size: 13px; }
+  #runChoice { color: #d7e2ec; font-size: 12px; line-height: 1.55; }
+  #menu section { max-width: 580px; }
+  #menu h1 { margin: 0 0 14px; line-height: 1.04; font-size: clamp(37px, 7vw, 90px); letter-spacing: -.055em; }
+  #menu p { max-width: 380px; color: #d7e2ec; font-size: clamp(14px, 2vw, 17px); line-height: 1.7; margin: 0 0 24px; }
+  button { border: 0; border-radius: 8px; padding: 13px 25px; background: #ffcf73; color: #182334; font: inherit; font-weight: 750; cursor: pointer; }
+  button:hover { background: #ffe0a4; }
+  button:focus-visible { outline: 3px solid #fff; outline-offset: 5px; }
+</style>
+</head>
+<body>
+<div id="shade"></div>
+<div id="topActions">
+  <button id="pauseButton" type="button" aria-haspopup="dialog" aria-keyshortcuts="Escape P" hidden>⏸ 暂停</button>
+  <div id="wallet">金币 <span id="coinCount">0</span></div>
+</div>
+<div id="flash" aria-hidden="true"></div>
+<div id="hud" hidden>
+  <div>
+    <span class="label">剩余时间</span><div id="time" class="value">60</div>
+    <span class="label">剩余生命</span><div id="lives" class="value">♥♥♥</div>
+  </div>
+  <div id="scoreBox">
+    <span class="label">偷吃卡路里</span><div id="score" class="value">0</div>
+    <div id="runChoice"></div>
+  </div>
+  <div id="foodSlots" aria-label="食物进度"></div>
+  <div class="controlsHint">按住左键/空格：偷吃 | 按住右键/Shift：举书掩护 | 1/2/3或滚轮：切换食物</div>
+</div>
+<header id="stageHeader" hidden>
+  <h2 id="stageTitle"></h2>
+  <p id="stageHint" hidden aria-live="polite"></p>
+</header>
+<div id="selection" hidden>
+  <div id="choice" hidden aria-live="polite"><strong id="choiceName"></strong><span id="choiceDetail"></span></div>
+  <div id="carryBar" aria-live="polite"></div>
+  <div id="hideControls" class="controlsHint" hidden>右键上下拖动或 W/S 抬头、低头 | 左键选择藏匿点</div>
+  <div id="walkControls" class="controlsHint">WASD 移动 | 右键拖动或 Q/E 转视角 | 左键点击柜子/座位互动</div>
+</div>
+<main id="menu">
+  <section>
+    <h1 id="title">教室偷吃比赛</h1>
+    <p id="summary">趁老师背对教室时偷吃。粉笔声一停，就该收手了。</p>
+    <p id="roundCoins" hidden></p>
+    <button id="start" type="button">开始比赛</button>
+  </section>
+</main>
+<dialog id="pauseMenu" aria-labelledby="pauseTitle">
+  <h2 id="pauseTitle">游戏暂停</h2>
+  <button id="resumeButton" type="button" autofocus>继续游戏</button>
+  <button id="restartButton" class="secondary" type="button">重新开始</button>
+  <button id="exitButton" class="secondary" type="button">返回主菜单</button>
+</dialog>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(() => {
+  'use strict';
+  const byId = id => document.getElementById(id);
+  const menu = byId('menu');
+  const hud = byId('hud');
+  const start = byId('start');
+  const title = byId('title');
+  const summary = byId('summary');
+  const selection = byId('selection');
+  const choice = byId('choice');
+  const pauseButton = byId('pauseButton');
+  const pauseMenu = byId('pauseMenu');
+  const resumeButton = byId('resumeButton');
+  const canvasState = { target: null, travel: null };
+  const coinCount = byId('coinCount');
+  const roundCoins = byId('roundCoins');
+  const STATE_SELECT_FOOD = 'STATE_SELECT_FOOD';
+  const STATE_SELECT_SEAT = 'STATE_SELECT_SEAT';
+  const STATE_HIDE_FOOD = 'STATE_HIDE_FOOD';
+  const STATE_PLAYING = 'STATE_PLAYING';
+  let state = null;
+  let paused = false;
+
+  function showError(message) {
+    title.textContent = '教室加载失败';
+    summary.textContent = message;
+    start.textContent = '重新加载';
+    start.addEventListener('click', () => location.reload(), { once: true });
+  }
+
+  if (!window.THREE) {
+    showError('请联网后重新加载，游戏需要从 CDN 下载 Three.js。');
+    return;
+  }
+
+  const T = window.THREE;
+  let renderer;
+  try {
+    renderer = new T.WebGLRenderer({ antialias: true });
+  } catch {
+    showError('当前浏览器无法创建 WebGL 画面，请启用硬件加速后重新加载。');
+    return;
+  }
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
+  renderer.outputEncoding = T.sRGBEncoding;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = T.PCFSoftShadowMap;
+  document.body.prepend(renderer.domElement);
+
+  const scene = new T.Scene();
+  scene.background = new T.Color(0x253546);
+  scene.fog = new T.FogExp2(scene.background, .054);
+  const camera = new T.PerspectiveCamera(53, 1, .035, 65);
+  const spawn = new T.Vector3(2.46, 1.70, 10.38);
+  const walkSpeed = 2.75;
+  const playerRadius = .21;
+  const walkBoxes = [];
+  let yaw = 0, pitch = -.03, stride = 0, bob = 0;
+  let viewFov = 70;
+  camera.rotation.order = 'YXZ';
+  camera.position.copy(spawn);
+  camera.rotation.x = pitch;
+  scene.add(camera);
+  const hemi = new T.HemisphereLight(0xa4c4ef, 0x3d4561, .75);
+  scene.add(hemi);
+  const sun = new T.DirectionalLight(0xffe0b0, 2.05);
+  sun.position.set(-13, 5.4, 1);
+  sun.target.position.set(2, 0, -3);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048);
+  Object.assign(sun.shadow.camera, {
+    left: -11, right: 11, top: 11, bottom: -11, near: .5, far: 32
+  });
+  sun.shadow.camera.updateProjectionMatrix();
+  sun.shadow.normalBias = .035;
+  sun.shadow.bias = -.0003;
+  scene.add(sun, sun.target);
+  const warning = new T.HemisphereLight(0xffc26b, 0x674c2b, 0);
+  scene.add(warning);
+
+  const materials = new Map();
+  function standard(color) {
+    if (!materials.has(color)) {
+      materials.set(color, new T.MeshStandardMaterial({
+        color, roughness: .85, metalness: .1, flatShading: true
+      }));
+    }
+    return materials.get(color);
+  }
+  const cube = new T.BoxGeometry(1, 1, 1);
+  const poly = new T.SphereGeometry(1, 12, 8);
+  const skin = 0xc88459;
+  const hair = 0x38272a;
+  const frame = 0x354855;
+  const wood = 0x7a7580;
+  function group(parent, x = 0, y = 0, z = 0) {
+    const g = new T.Group();
+    g.position.set(x, y, z);
+    parent.add(g);
+    return g;
+  }
+  function mesh(parent, geometry, color, x, y, z, sx = 1, sy = 1, sz = 1) {
+    const object = new T.Mesh(geometry, standard(color));
+    object.position.set(x, y, z);
+    object.scale.set(sx, sy, sz);
+    object.castShadow = object.receiveShadow = true;
+    parent.add(object);
+    return object;
+  }
+  function box(parent, color, x, y, z, w, h, d) {
+    return mesh(parent, cube, color, x, y, z, w, h, d);
+  }
+  function collisionBox(x, z, w, d) {
+    walkBoxes.push({ minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2 });
+  }
+
+  function shape(parent, color, x, y, z, w, h, d) {
+    return mesh(parent, poly, color, x, y, z, w, h, d);
+  }
+  function book(parent, color, x, y, z, w, h, d) {
+    const prop = group(parent, x, y, z);
+    box(prop, 0xe1d7be, .01, 0, 0, w - .025, h * .64, d - .025);
+    for (const side of [-1, 1]) box(prop, color, 0, side * h * .42, 0, w, h * .16, d);
+    box(prop, color, -w / 2 + .009, 0, 0, .018, h, d);
+    return prop;
+  }
+
+  // 窗墙的开口由独立墙块围出，光线穿过窗框投影。
+  box(scene, 0x515d6a, 0, -.14, -1, 13, .28, 16);
+  for (let i = -8; i <= 8; i++) {
+    box(scene, 0x43505f, 0, .001, i, 12.9, .003, .013);
+  }
+  box(scene, 0x606c7a, 0, 2.2, -8.2, 13, 4.4, .18);
+  box(scene, 0x4d5e72, 6.5, 2.2, -1, .16, 4.4, 14.4);
+  // 后墙留出门洞，开启的门扇靠在右侧。
+  box(scene, 0x425267, -2.55, 2.2, 6.25, 7.9, 4.4, .18);
+  box(scene, 0x425267, 5.05, 2.2, 6.25, 2.9, 4.4, .18);
+  box(scene, 0x425267, 2.5, 3.57, 6.25, 2.2, 1.66, .18);
+  for (const x of [1.4, 3.6]) box(scene, 0x718597, x, 1.36, 6.27, .13, 2.72, .28);
+  box(scene, 0x718597, 2.5, 2.72, 6.27, 2.33, .13, .28);
+  box(scene, 0x415c74, 3.53, 1.31, 7.23, .13, 2.6, 1.88);
+  box(scene, 0xc5a677, 3.43, 1.18, 7.98, .12, .075, .19);
+  box(scene, 0x4e5c69, 0, -.13, 8.64, 12.96, .26, 4.97);
+  box(scene, 0x41556b, 0, 1.9, 11.08, 13, 3.8, .17);
+  for (const x of [-6.49, 6.49]) box(scene, 0x475968, x, 1.9, 8.62, .18, 3.8, 4.8);
+  const hallLight = new T.PointLight(0xffd7ae, 1.6, 4.8, 2);
+  hallLight.position.set(.1, 3.03, 8.63);
+  scene.add(hallLight);
+  collisionBox(-2.55, 6.25, 7.9, .20);
+  collisionBox(5.05, 6.25, 2.9, .20);
+  collisionBox(1.4, 6.27, .13, .28);
+  collisionBox(3.6, 6.27, .13, .28);
+  collisionBox(3.53, 7.23, .13, 1.88);
+
+  const cabinet = group(scene, -.62, 0, 7.10);
+  const cellWidth = .88;
+  const cellHeight = .81;
+  const cabinetWidth = cellWidth * 3;
+  const cabinetHeight = cellHeight * 3;
+  const cabinetBottom = .18;
+  const cabinetMiddle = cabinetBottom + cabinetHeight / 2;
+  const cabinetDepth = .84;
+  const cabinetFront = cabinetDepth / 2;
+  box(cabinet, 0x3a5367, 0, cabinetMiddle, -cabinetFront, cabinetWidth + .1, cabinetHeight + .1, .09);
+  for (let i = 0; i <= 3; i++) {
+    box(cabinet, 0x536d80, (i - 1.5) * cellWidth, cabinetMiddle, 0, .072, cabinetHeight + .07, cabinetDepth + .08);
+    box(cabinet, 0x536d80, 0, cabinetBottom + i * cellHeight, 0, cabinetWidth + .09, .068, cabinetDepth + .08);
+  }
+  box(cabinet, 0x354e62, 0, .08, 0, cabinetWidth + .08, .16, cabinetDepth + .08);
+  collisionBox(cabinet.position.x, cabinet.position.z, cabinetWidth + .10, cabinetDepth + .09);
+
+  box(scene, 0x4f6073, 0, 4.4, -1, 13, .16, 14.4);
+  box(scene, 0x475c6c, -6.5, .7, -1, .18, 1.4, 14.4);
+  box(scene, 0x536576, -6.5, 4.04, -1, .18, .72, 14.4);
+  for (const z of [-8, -4.5, -1, 2.5, 6]) {
+    box(scene, 0x506378, -6.5, 2.54, z, .2, 2.28, .19);
+  }
+  for (const z of [-6.25, -2.75, .75, 4.25]) {
+    box(scene, 0x647686, -6.49, 2.54, z, .14, 2.28, .065);
+    box(scene, 0x647686, -6.49, 2.54, z, .14, .07, 3.49);
+  }
+  box(scene, 0x896f59, 0, 2.22, -8.06, 7.9, 2.45, .12);
+  box(scene, 0x244746, 0, 2.24, -7.98, 7.72, 2.27, .08);
+  box(scene, 0x827768, 0, 1.08, -7.9, 7.86, .07, .19);
+  box(scene, 0xe5dece, -.95, 1.13, -7.85, .15, .028, .028);
+  box(scene, 0x69717b, 0, .13, -6.87, 8.7, .26, 1.92);
+  collisionBox(2.15, -6.65, 2.52, .98);
+  box(scene, 0x525d71, 2.15, .75, -6.65, 2.28, .97, .83);
+  box(scene, 0x8a7c74, 2.15, 1.27, -6.65, 2.52, .11, .98);
+  book(scene, 0x537b7d, 2.37, 1.36, -6.63, .44, .075, .32);
+  box(scene, 0x77738a, 5.77, 1.32, -8.05, .88, 2.62, .17);
+  box(scene, 0xc7a578, 5.48, 1.29, -7.94, .08, .24, .12);
+
+  const rivals = [];
+  const outfits = [0x367c79, 0x764661, 0xd8663b, 0x425f9a];
+
+  function desk(x, z, playerDesk) {
+    const d = group(scene, x, 0, z);
+    collisionBox(x, z, 1.66, .92);
+    box(d, wood, 0, .93, 0, 1.66, .11, .92);
+    if (playerDesk) {
+      box(d, 0x59646f, 0, .615, -.02, 1.42, .055, .85);
+      for (const side of [-1, 1]) box(d, 0x68717a, side * .70, .756, -.02, .07, .26, .85);
+    } else {
+      box(d, 0x696b77, 0, .78, -.27, 1.48, .17, .09);
+    }
+    for (const side of [-1, 1]) {
+      for (const end of [-1, 1]) box(d, frame, side * .68, .45, end * .34, .079, .9, .079);
+      box(d, frame, side * .33, .26, 1.02, .052, .52, .46);
+      box(d, frame, side * .33, .53, 1.25, .052, .58, .065);
+    }
+    box(d, 0x596975, 0, .49, 1.01, .74, .1, .56);
+    box(d, 0x687784, 0, .84, 1.26, .74, .25, .09);
+    return d;
+  }
+
+  function student(x, z, style) {
+    const seated = group(scene, x, 0, z);
+    seated.rotation.y = Math.PI;
+    const torso = group(seated, 0, .77);
+    const color = outfits[style];
+    const sleeves = style === 0 || style === 2 ? 0xd8c2a5 : color;
+    shape(torso, color, 0, .17, 0, .31, .37, .19);
+    shape(torso, color, 0, .31, -.08, .25, .16, .15);
+    for (const side of [-1, 1]) {
+      shape(torso, sleeves, side * .26, .15, .04, .11, .24, .11).rotation.z = side * .25;
+      shape(torso, skin, side * .21, .12, .26, .085, .077, .11);
+      box(seated, 0x40495b, side * .12, .49, .13, .21, .13, .42);
+    }
+    const head = group(torso, 0, .63);
+    shape(head, skin, 0, 0, .012, .246, .257, .223);
+    shape(head, hair, 0, .116, -.063, .257, .197, .204);
+    for (const side of [-1, 1]) {
+      shape(head, skin, side * .235, -.02, .006, .054, .074, .05);
+      shape(head, 0xffe6c6, side * .087, .024, .189, .089, .103, .058);
+      shape(head, 0x252427, side * .074, .027, .242, .024, .027, .013);
+    }
+    shape(head, skin, 0, -.075, .226, .037, .034, .035);
+    shape(head, 0x603c30, .027, -.136, .19, .054, .012, .018).rotation.z = .18;
+    if (style === 0) {
+      for (let i = 0; i < 3; i++) {
+        shape(head, hair, -.109 + i * .09, .199 - i * .009, .08, .103, .134, .101).rotation.z = .61 - i * .22;
+      }
+    } else if (style === 1) {
+      shape(head, hair, 0, .143, .106, .23, .101, .106);
+    } else if (style === 2) {
+      for (let i = 0; i < 5; i++) {
+        shape(head, hair, (i - 2) * .086, .202 - .022 * Math.abs(i - 2), .08, .085, .092, .102);
+      }
+    } else {
+      for (const side of [-1, 1]) {
+        shape(head, hair, side * .106, .161, .069, .146, .116, .126).rotation.z = side * -.32;
+        shape(head, hair, side * .218, -.023, -.002, .072, .204, .126);
+      }
+    }
+    rivals.push({ torso, head, phase: rivals.length * 2.4, style });
+  }
+
+  const seats = [
+    { row: 0, col: 0, name: '前排座位', detail: '高危区 · 离老师最近', multiplier: 1.5 },
+    { row: 2, col: 1, name: '中排座位', detail: '标准区 · 适中的距离', multiplier: 1.2 },
+    { row: 4, col: 2, name: '后排角落座位', detail: '安全区 · 离老师最远', multiplier: 1 }
+  ];
+  const hidingSpots = [
+    { id: 'books', name: '桌面书本后', detail: '掏吃零延迟，视野好 | 挡不住热气，易被红光扫到', color: 0xf6c973, point: [.17, 1.02, -.13], zone: [.17, 1.06, -.10], size: [.64, .12, .18], scale: .094, tilt: .13 },
+    { id: 'drawer', name: '中空桌洞内', detail: '高隐蔽，可遮挡大部分热气 | 掏出/塞回有 0.3 秒延迟', color: 0x7df1de, point: [0, .65, .27], zone: [0, .737, .444], size: [.76, .145, .12], scale: .078, tilt: .24 },
+    { id: 'bag', name: '桌下书包内', detail: '极强隔音（声波半径缩小 30%）| 低头幅度大，吃时看不见讲台', color: 0xbfa6ff, point: [.55, .33, .71], zone: [.55, .414, .75], size: [.46, .13, .23], scale: .072, tilt: 1.19 }
+  ];
+  const pencilGeometry = new T.CylinderGeometry(.012, .012, .31, 8);
+  const cupGeometry = new T.CylinderGeometry(.074, .061, .20, 12);
+  const bagGeometry = new T.CylinderGeometry(.315, .234, .32, 4, 1, true);
+
+  function furnishDesk(deskGroup) {
+    for (const [x, h, color] of [[-.13, .26, 0x597a99], [.045, .32, 0xbb8b60], [.23, .215, 0x776d9f]]) {
+      book(deskGroup, color, x, .985 + h / 2, -.34, .16, .052, h).rotation.x = Math.PI / 2;
+    }
+    for (const side of [-1, 1]) {
+      const page = box(deskGroup, 0xf3eee2, -.15 + side * .087, .998, .145, .174, .024, .29);
+      page.rotation.z = side * .045;
+    }
+    mesh(deskGroup, pencilGeometry, 0xe6b463, .105, 1.011, .20).rotation.set(Math.PI / 2, 0, -.32);
+    const cup = mesh(deskGroup, cupGeometry, 0x82cfee, .64, 1.086, -.22);
+    cup.material = cup.material.clone();
+    cup.material.transparent = true;
+    cup.material.opacity = .50;
+    cup.material.depthWrite = false;
+    mesh(deskGroup, cupGeometry, 0xb1d9e6, .64, 1.198, -.22, 1.06, .12, 1.06);
+
+    const bag = group(deskGroup, .55, 0, .72);
+    mesh(bag, bagGeometry, 0x283640, 0, .188, 0, 1, 1, .58).rotation.y = Math.PI / 4;
+    box(bag, 0x18232c, 0, .096, 0, .315, .08, .188);
+    box(bag, 0x455766, 0, .347, -.108, .44, .034, .045).rotation.x = -.19;
+    box(bag, 0x344957, 0, .33, .108, .44, .043, .047).rotation.x = .28;
+    box(bag, 0x526371, 0, .194, .127, .235, .105, .027);
+
+    return hidingSpots.map(spot => {
+      const [w, h, d] = spot.size;
+      const marker = group(deskGroup, ...spot.zone);
+      const material = new T.MeshStandardMaterial({
+        color: spot.color, emissive: spot.color, emissiveIntensity: .55, transparent: true,
+        opacity: .40, depthWrite: false, roughness: .85, metalness: .1, flatShading: true
+      });
+      const volume = new T.Mesh(cube, material);
+      volume.scale.set(w, h, d);
+      marker.add(volume);
+      marker.visible = false;
+      return { spot, marker, material };
+    });
+  }
+
+  const seatPlates = new T.TorusGeometry(1, .029, 6, 28);
+  const seatDiamond = new T.OctahedronGeometry(.14);
+
+  for (let row = 0; row < 5; row++) {
+    for (let col = 0; col < 3; col++) {
+      const x = (col - 1) * 2.66;
+      const z = -4.54 + row * 2.21;
+      const seat = seats.find(item => item.row === row && item.col === col);
+      const deskGroup = desk(x, z, Boolean(seat));
+      const deskBook = book(deskGroup, seat ? 0x769083 : [0x696983, 0x627c7e, 0x8b695f][col],
+        -.46, 1.025, .08, seat ? .42 : .36, .072, .36);
+      deskBook.rotation.y = -.16;
+      if (seat) {
+        seat.hideZones = furnishDesk(deskGroup);
+        const marker = group(deskGroup, 0, 1.51, -.20);
+        const glow = new T.MeshStandardMaterial({
+          color: 0x74dccd, emissive: 0x44cdbb, emissiveIntensity: .65,
+          roughness: .85, metalness: .1, flatShading: true
+        });
+        const outline = new T.Mesh(seatPlates, glow);
+        outline.rotation.x = -Math.PI / 2;
+        outline.scale.set(.61, .29, 1);
+        marker.add(new T.Mesh(seatDiamond, glow));
+        deskGroup.add(outline);
+        outline.position.y = 1.015;
+        marker.visible = outline.visible = false;
+        Object.assign(seat, { deskGroup, deskBook, marker, outline, glow });
+      } else {
+        student(x, z + .87, (row * 3 + col) % 4);
+      }
+    }
+  }
+
+  const teacher = group(scene, -.55, .26, -7.09);
+  const posture = group(teacher);
+  const coat = new T.CylinderGeometry(.47, .24, 1.12, 5);
+  mesh(posture, coat, 0xba873c, 0, 1.23, 0, 1, 1, .66);
+  for (const side of [-1, 1]) {
+    box(posture, 0x343443, side * .13, .42, 0, .21, .82, .24);
+    box(posture, 0x412f2e, side * .13, .081, .055, .235, .16, .37);
+  }
+  const teacherHead = group(posture, 0, 2.04, 0);
+  shape(teacherHead, hair, 0, .03, -.045, .308, .351, .257);
+  shape(teacherHead, skin, 0, -.035, .095, .229, .249, .178);
+  for (const side of [-1, 1]) {
+    shape(teacherHead, hair, side * .232, -.059, .005, .08, .259, .189);
+    box(posture, 0xe2cfab, side * .1, 1.68, .228, .17, .06, .037).rotation.z = side * .42;
+  }
+  box(posture, 0x394d6b, 0, 1.42, .236, .1, .14, .034);
+  const chalkArm = group(posture, .35, 1.63, 0);
+  chalkArm.scale.y = 1.46;
+  box(chalkArm, 0xb98334, 0, -.23, 0, .145, .48, .17);
+  shape(chalkArm, skin, 0, -.48, .01, .082, .099, .075);
+  box(chalkArm, 0xf8dfbc, 0, -.54, .058, .044, .095, .035);
+  box(posture, 0xba873c, -.35, 1.42, 0, .15, .49, .17).rotation.z = -.11;
+
+  const cone = group(scene);
+  const beam = new T.Mesh(
+    new T.ConeGeometry(5.5, 15.5, 30, 1, true),
+    new T.MeshBasicMaterial({
+      color: 0xff294c, transparent: true, opacity: .115, side: T.DoubleSide,
+      depthWrite: false, blending: T.AdditiveBlending
+    })
+  );
+  beam.rotation.x = -Math.PI / 2;
+  beam.position.z = 7.75;
+  cone.add(beam);
+  const spot = new T.SpotLight(0xff3045, 0, 20, .34, .47, 1);
+  scene.add(spot, spot.target);
+
+  const DB_KEY = 'classroom-snack-game-v3';
+  let coins = 0;
+  const freeSlots = [0, 1, 2];
+  const maxPortions = 3;
+  let unlocked = new Set(freeSlots);
+  let storageReady = true;
+
+  function syncWallet() {
+    if (storageReady) {
+      try {
+        const raw = localStorage.getItem(DB_KEY);
+        let data = null;
+        try { data = raw ? JSON.parse(raw) : null; } catch { /* 损坏的记录按初始进度恢复。 */ }
+        coins = Number.isSafeInteger(data?.coins) && data.coins >= 0 ? data.coins : 0;
+        const ids = Array.isArray(data?.unlocked) ? data.unlocked.filter(Number.isInteger) : [];
+        // 此前使用 1–9 编号。保留原柜格的购买记录，再转为 0–8。
+        const zeroBased = data?.version === 2 || ids.includes(0);
+        const purchased = ids.map(id => zeroBased ? id : id - 1).filter(id => id >= 3 && id <= 8);
+        unlocked = new Set([...freeSlots, ...purchased]);
+      } catch {
+        storageReady = false;
+      }
+    }
+    coinCount.textContent = coins;
+  }
+
+  function saveWallet() {
+    if (storageReady) {
+      try {
+        localStorage.setItem(DB_KEY, JSON.stringify({ version: 2, coins, unlocked: [...unlocked] }));
+      } catch {
+        storageReady = false;
+      }
+    }
+    coinCount.textContent = coins;
+  }
+  syncWallet();
+  window.addEventListener('storage', event => {
+    if (event.key === DB_KEY || event.key === null) syncWallet();
+  });
+
+  const foods = [
+    { id: 0, name: '粉色软糖', finishPoints: 100, eatTime: 3, baseRate: 4, cost: 0, color: 0xf16ca3, radius: 1.4, growth: 1.45, speed: 4, biteTime: .50 },
+    { id: 1, name: '白色吐司', finishPoints: 150, eatTime: 3.5, baseRate: 5, cost: 0, color: 0xf8e8c8, radius: 1.7, growth: 1.55, speed: 4.6, biteTime: .53 },
+    { id: 2, name: '蓝色果冻', finishPoints: 200, eatTime: 4, baseRate: 6, cost: 0, color: 0x62bafa, radius: 2.2, growth: 2, speed: 5, biteTime: .56 },
+    { id: 3, name: '黄色薯片', finishPoints: 350, eatTime: 6, baseRate: 7, cost: 200, color: 0xffcf42, radius: 6.1, growth: 4.8, speed: 7, biteTime: .62 },
+    { id: 4, name: '棕色饼干', finishPoints: 450, eatTime: 6.5, baseRate: 8, cost: 350, color: 0xc08151, radius: 6.8, growth: 4.95, speed: 7.5, biteTime: .67 },
+    { id: 5, name: '橙色辣条', finishPoints: 550, eatTime: 7, baseRate: 9, cost: 500, color: 0xef7933, radius: 7.5, growth: 5.5, speed: 8, biteTime: .71 },
+    { id: 6, name: '红色烤肠', finishPoints: 850, eatTime: 10, baseRate: 10, cost: 800, color: 0xf1594d, radius: 10.5, growth: 6.8, speed: 9, biteTime: .95 },
+    { id: 7, name: '绿色泡面', finishPoints: 1100, eatTime: 11, baseRate: 12, cost: 1200, color: 0x65bd73, radius: 11.7, growth: 6.15, speed: 9.6, biteTime: 1.04 },
+    { id: 8, name: '金色火锅', finishPoints: 1500, eatTime: 12, baseRate: 15, cost: 2000, color: 0xffb93f, radius: 13.1, growth: 6.4, speed: 10.2, biteTime: 1.14 }
+  ];
+  const crisp = new T.CylinderGeometry(1, 1, .24, 7);
+  const sausage = new T.CylinderGeometry(.6, .69, 1.9, 9);
+  const jelly = new T.CylinderGeometry(.57, .81, 1.05, 7);
+  const biscuit = new T.CylinderGeometry(.8, .81, .28, 10);
+  const noodleCup = new T.CylinderGeometry(.79, .53, 1.28, 9);
+  const pot = new T.CylinderGeometry(.94, .69, .64, 10);
+  const lockBow = new T.TorusGeometry(.058, .014, 5, 12, Math.PI);
+  const steamPuffs = [];
+
+  function foodModel(parent, food, scale, showSteam = false) {
+    const root = group(parent);
+    root.scale.setScalar(scale);
+    const color = food.color;
+    switch (food.id) {
+      case 0:
+        shape(root, color, 0, .73, 0, .81, .73, .75);
+        break;
+      case 1:
+        box(root, 0xcd995f, 0, .70, 0, 1.28, 1.16, .39);
+        shape(root, 0xcd995f, 0, 1.15, 0, .69, .40, .24);
+        box(root, color, 0, .72, .21, 1.12, 1.02, .10);
+        shape(root, color, 0, 1.14, .22, .60, .31, .08);
+        break;
+      case 2:
+        mesh(root, jelly, color, 0, .54, 0);
+        shape(root, 0xb9eaff, -.19, 1.075, .12, .21, .055, .09);
+        break;
+      case 3:
+        for (let i = 0; i < 3; i++) {
+          const chip = mesh(root, crisp, i === 1 ? 0xf7ac2f : color, (i - 1) * .32, .36 + i * .22, i * .11, .72, .66, .61);
+          chip.rotation.set(.27 + i * .28, i * .86, -.19 + i * .47);
+        }
+        break;
+      case 4:
+        mesh(root, biscuit, color, 0, .79, 0).rotation.x = 1.23;
+        for (const [x, y] of [[-.27, .55], [.31, .66], [-.11, .99], [.38, 1.15]]) {
+          shape(root, 0x52332b, x, y, .17 + (y - .55) * .35, .086, .077, .069);
+        }
+        break;
+      case 5:
+        for (let i = 0; i < 3; i++) {
+          box(root, i === 1 ? 0xe8592b : color, (i - 1) * .43, .68, i * .14, .27, 1.31, .29).rotation.z = -.22 + i * .18;
+        }
+        break;
+      case 6:
+        mesh(root, sausage, color, 0, .88, 0, 1, .92, 1).rotation.z = -.16;
+        for (let i = 0; i < 3; i++) {
+          box(root, 0xfbb387, .11, .59 + i * .31, .58, .56, .044, .054).rotation.z = -.21;
+        }
+        break;
+      case 7:
+        mesh(root, noodleCup, color, 0, .64, 0);
+        mesh(root, crisp, 0xffd97e, 0, 1.31, 0, .79, .28, .79);
+        for (let i = -1; i <= 1; i++) box(root, 0xeed0a6, i * .30, 1.36, .06, .083, .06, .64);
+        break;
+      case 8:
+        mesh(root, pot, color, 0, .34, 0);
+        mesh(root, crisp, 0xc94b35, 0, .66, 0, .83, .32, .83);
+        for (const side of [-1, 1]) {
+          box(root, 0xfdcd69, side * .98, .47, 0, .4, .13, .27);
+          shape(root, 0xffd790, side * .36, .79, .12, .18, .11, .18);
+        }
+        break;
+    }
+    if (showSteam && food.id >= 6) {
+      const base = food.id === 6 ? 1.86 : food.id === 7 ? 1.51 : .97;
+      for (let i = 0; i < 3; i++) {
+        const puff = box(root, 0xfdf8ef, (i - 1) * .44, base, -.015, .061, 1, .061);
+        puff.castShadow = false;
+        steamPuffs.push({ puff, phase: i * .32, base });
+      }
+    }
+    return root;
+  }
+
+  const targets = new Map();
+  const cells = foods.map((food, i) => {
+    const x = (i % 3 - 1) * cellWidth;
+    const y = cabinetBottom + (Math.floor(i / 3) + .5) * cellHeight;
+    const cell = group(cabinet, x, y, 0);
+    const interior = box(cell, 0x3e5360, 0, 0, -.36, .80, .73, .039);
+    const model = foodModel(cell, food, .245, true);
+    model.position.set(0, -.34, .105);
+
+    const hinge = group(cell, -.40, 0, cabinetFront);
+    const leaf = group(hinge, .40, 0, 0);
+    const panel = box(leaf, food.color, 0, 0, 0, .80, .73, .062);
+    panel.material = panel.material.clone();
+    box(leaf, 0x32495b, 0, -.30, .035, .71, .018, .03);
+    box(leaf, 0xdcc6a4, .28, 0, .065, .11, .047, .09);
+    const lock = group(leaf, -.07, 0, .056);
+    mesh(lock, lockBow, 0xd6dee7, 0, .042, .021);
+    box(lock, 0xc6d3de, 0, -.028, .026, .15, .12, .047);
+    shape(lock, 0x303948, 0, -.035, .054, .016, .026, .006);
+
+    const slot = { food, model, hinge, leaf, panel, lock, open: false };
+    targets.set(leaf, { slot, part: 'door' });
+    targets.set(model, { slot, part: 'inside' });
+    targets.set(interior, { slot, part: 'inside' });
+    return slot;
+  });
+
+  const cabinetSteamCount = steamPuffs.length;
+  const dish = group(scene);
+  dish.visible = false;
+  const portions = [];
+  const carryBar = byId('carryBar');
+  const foodSlots = byId('foodSlots');
+  const dishModels = group(dish);
+  const markerMaterial = new T.MeshStandardMaterial({
+    color: 0xffda8b, emissive: 0xe9ad45, emissiveIntensity: .70, roughness: .85, metalness: .1, flatShading: true
+  });
+  const portionMarker = new T.TorusGeometry(.146, .006, 6, 28);
+  let activeIndex = -1;
+  let stashFlight = null;
+  let drawerAction = null;
+  const drawerDelay = .30;
+  let selectedSeat = null;
+  let lastWheel = -Infinity;
+
+  const rightHand = group(camera);
+  box(rightHand, 0x477b7f, .065, -.145, .082, .112, .31, .13).rotation.z = .39;
+  shape(rightHand, skin, 0, 0, 0, .074, .095, .058);
+  const handSnacks = foods.map(food => {
+    const prop = foodModel(rightHand, food, .069);
+    prop.position.set(-.046, .030, -.018);
+    prop.rotation.z = .46;
+    return prop;
+  });
+
+  const leftHand = group(camera);
+  box(leftHand, 0x477b7f, -.13, -.221, .058, .12, .31, .12).rotation.z = -.3;
+  shape(leftHand, skin, -.168, -.098, .034, .075, .096, .055);
+  book(leftHand, 0x547b70, 0, 0, 0, .56, .047, .35).rotation.x = Math.PI / 2;
+
+  let audio, noise, audioOutput;
+
+  function disconnectAudio() {
+    if (!audioOutput) return;
+    audioOutput.disconnect();
+    audioOutput = null;
+  }
+  function unlockAudio() {
+    try {
+      if (!audio) {
+        const Audio = window.AudioContext || window.webkitAudioContext;
+        if (!Audio) return;
+        audio = new Audio();
+        noise = audio.createBuffer(1, audio.sampleRate / 2, audio.sampleRate);
+        const samples = noise.getChannelData(0);
+        for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
+      }
+      disconnectAudio();
+      audioOutput = audio.createGain();
+      audioOutput.connect(audio.destination);
+      if (audio.state !== 'running') audio.resume().catch(() => {});
+    } catch { /* 静音环境下继续游戏。 */ }
+  }
+  function sound(kind) {
+    if (paused || !audioOutput || audio.state !== 'running') return;
+    const time = audio.currentTime;
+    if (kind === 'crunch' || kind === 'chalk') {
+      const crunch = kind === 'crunch';
+      const length = crunch ? .14 : .049;
+      const source = audio.createBufferSource();
+      const filter = audio.createBiquadFilter();
+      const volume = audio.createGain();
+      source.buffer = noise;
+      filter.type = 'bandpass';
+      filter.frequency.value = crunch ? 2550 : 1350;
+      filter.Q.value = crunch ? .8 : 3.6;
+      volume.gain.setValueAtTime(crunch ? .29 : .14, time);
+      volume.gain.exponentialRampToValueAtTime(.001, time + length);
+      source.connect(filter).connect(volume).connect(audioOutput);
+      source.start(time, Math.random() * .29);
+      source.stop(time + length);
+    } else {
+      const alarm = kind === 'alarm';
+      const pitch = alarm ? [750, 420] : [72, 53];
+      const duration = alarm ? .43 : .17;
+      pitch.forEach((frequency, i) => {
+        const at = time + i * (alarm ? .11 : .115);
+        const oscillator = audio.createOscillator();
+        const volume = audio.createGain();
+        oscillator.type = alarm ? 'triangle' : 'sine';
+        oscillator.frequency.setValueAtTime(frequency, at);
+        oscillator.frequency.exponentialRampToValueAtTime(frequency * .63, at + duration);
+        volume.gain.setValueAtTime(.001, at);
+        volume.gain.linearRampToValueAtTime(alarm ? .105 : .27, at + .022);
+        volume.gain.exponentialRampToValueAtTime(.001, at + duration);
+        oscillator.connect(volume).connect(audioOutput);
+        oscillator.start(at);
+        oscillator.stop(at + duration);
+      });
+    }
+  }
+
+  const keys = new Set();
+  const buttons = new Set();
+  const exploreCodes = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'ArrowLeft', 'ArrowRight'];
+  const slotCodes = ['Digit1', 'Digit2', 'Digit3', 'Numpad1', 'Numpad2', 'Numpad3'];
+  const playCodes = ['Space', 'ShiftLeft', 'ShiftRight'];
+  const canExplore = () => !paused && !canvasState.travel &&
+    (state === STATE_SELECT_FOOD || state === STATE_SELECT_SEAT);
+  const canHide = () => !paused && state === STATE_HIDE_FOOD && !canvasState.travel && !stashFlight;
+  const canPoint = () => canExplore() || canHide();
+  const mouse = new T.Vector2();
+  let mouseInView = false;
+  let lookDrag = null;
+
+  function clearInput() {
+    keys.clear();
+    buttons.clear();
+    lookDrag = null;
+    mouseInView = false;
+  }
+
+  function trackMouse(event) {
+    mouse.set((event.clientX / window.innerWidth) * 2 - 1, 1 - (event.clientY / window.innerHeight) * 2);
+    mouseInView = Math.abs(mouse.x) <= 1 && Math.abs(mouse.y) <= 1;
+  }
+
+  window.addEventListener('keydown', event => {
+    if (state !== null && (event.code === 'Escape' || event.code === 'KeyP')) {
+      event.preventDefault();
+      if (!event.repeat) togglePause();
+      return;
+    }
+    if (paused) return;
+    if (state === STATE_PLAYING && slotCodes.includes(event.code)) {
+      event.preventDefault();
+      if (!event.repeat) selectPortion(Number(event.code.slice(-1)) - 1);
+      return;
+    }
+    if ((state === STATE_PLAYING && playCodes.includes(event.code)) ||
+        (canExplore() && exploreCodes.includes(event.code)) ||
+        (canHide() && (event.code === 'KeyW' || event.code === 'KeyS'))) {
+      event.preventDefault();
+      keys.add(event.code);
+    }
+  });
+  window.addEventListener('keyup', event => keys.delete(event.code));
+  document.body.addEventListener('click', event => {
+    if (!canPoint() || event.button !== 0 || lookDrag || event.target?.closest?.('button')) return;
+    trackMouse(event);
+    interact();
+  });
+  document.body.addEventListener('mousedown', event => {
+    if (paused || event.target?.closest?.('button')) return;
+    if (state === STATE_PLAYING && (event.button === 0 || event.button === 2)) {
+      event.preventDefault();
+      buttons.add(event.button);
+    } else if (canPoint() && event.button === 2) {
+      event.preventDefault();
+      lookDrag = { x: event.clientX, y: event.clientY, dx: 0, dy: 0 };
+    }
+  });
+  document.addEventListener('mousemove', event => {
+    if (!canPoint()) return;
+    trackMouse(event);
+    if (!lookDrag) return;
+    if (!(event.buttons & 2)) {
+      lookDrag = null;
+      return;
+    }
+    lookDrag.dx += event.clientX - lookDrag.x;
+    lookDrag.dy += event.clientY - lookDrag.y;
+    lookDrag.x = event.clientX;
+    lookDrag.y = event.clientY;
+  });
+  document.addEventListener('mouseout', event => {
+    if (!paused && !event.relatedTarget) {
+      mouseInView = false;
+      lookDrag = null;
+      setTarget(null);
+    }
+  });
+  window.addEventListener('mouseup', event => {
+    buttons.delete(event.button);
+    if (event.button === 2) lookDrag = null;
+  });
+  window.addEventListener('blur', clearInput);
+  document.addEventListener('visibilitychange', clearInput);
+  document.addEventListener('contextmenu', event => event.preventDefault());
+  document.addEventListener('wheel', event => {
+    if (paused || state !== STATE_PLAYING || !event.deltaY) return;
+    event.preventDefault();
+    if (elapsed - lastWheel < .17) return;
+    lastWheel = elapsed;
+    selectPortion(nextPortion(Math.sign(event.deltaY)));
+  }, { passive: false });
+
+  function turnView(dt) {
+    const left = keys.has('KeyQ') || keys.has('ArrowLeft');
+    const right = keys.has('KeyE') || keys.has('ArrowRight');
+    if (canHide()) pitch += (Number(keys.has('KeyW')) - Number(keys.has('KeyS'))) * 1.0 * dt;
+    else yaw += (Number(left) - Number(right)) * 1.65 * dt;
+    if (lookDrag) {
+      const blend = 1 - Math.exp(-38 * dt);
+      const dx = lookDrag.dx * blend;
+      const dy = lookDrag.dy * blend;
+      lookDrag.dx -= dx;
+      lookDrag.dy -= dy;
+      if (!canHide()) yaw -= dx * .0035;
+      pitch -= dy * .0035;
+    }
+    pitch = T.MathUtils.clamp(pitch, -1.27, 1.27);
+    camera.rotation.set(pitch, yaw, 0);
+  }
+
+  const waves = [];
+  const waveGeometry = new T.TorusGeometry(1, .011, 5, 64);
+  const heading = new T.Vector3();
+  const eye = new T.Vector3();
+  const aim = new T.Vector3();
+  const range = (min, max) => min + Math.random() * (max - min);
+  let elapsed = 0, lives = 3, score = 0, finishedCount = 0;
+  let phase = 'write', phaseAge = 0, phaseLength = 6, nextCue = 0;
+  let feint = false, scanFollowedFeint = false, sweepSide = 1;
+  let biteCharge = 0, streak = 0, reaction = 0, cooldown = 0, flash = 0;
+  let lean = 0, cover = 0;
+
+  function labelHUD() {
+    byId('time').textContent = Math.max(0, Math.ceil(60 - elapsed));
+    byId('lives').textContent = '♥'.repeat(lives) + '♡'.repeat(3 - lives);
+    byId('lives').setAttribute('aria-label', lives + ' 条生命');
+    byId('score').textContent = score;
+  }
+  function enter(next) {
+    phase = next;
+    phaseAge = 0;
+    nextCue = 0;
+    if (next === 'write') phaseLength = feint ? range(.32, .65) : range(4.3, 6.3);
+    else if (next === 'warn') phaseLength = range(.8, 1.2);
+    else {
+      phaseLength = range(2, 3);
+      sweepSide = Math.random() < .5 ? -1 : 1;
+    }
+  }
+  const raycaster = new T.Raycaster();
+  const pose = new T.PerspectiveCamera();
+  const pickSurfaces = [];
+  let stageClock = 0;
+  let feedbackUntil = 0;
+  const doorAngle = -1.83;
+
+  for (const seat of seats) {
+    const target = { seat };
+    for (const zone of seat.hideZones) targets.set(zone.marker, { zone });
+    for (const part of [seat.marker, seat.outline, seat.deskBook, seat.deskGroup.children[0]]) targets.set(part, target);
+  }
+
+  const classroomRearZ = 6.08;
+
+  function pick() {
+    const hiding = state === STATE_HIDE_FOOD;
+    const foodStage = !hiding && camera.position.z >= classroomRearZ;
+    if (!mouseInView || (!hiding && !foodStage && portions.length === 0)) return null;
+    scene.updateMatrixWorld(true);
+    raycaster.setFromCamera(mouse, camera);
+    raycaster.far = camera.far;
+    const surfaces = pickSurfaces.filter(object => {
+      for (let node = object; node; node = node.parent) {
+        if (!node.visible) return false;
+      }
+      return true;
+    });
+    const [hit] = raycaster.intersectObjects(surfaces, false);
+    if (!hit) return null;
+    let node = hit.object;
+    while (node && !targets.has(node)) node = node.parent;
+    if (!node) return null;
+    const target = targets.get(node);
+    if (hiding) return target.zone && selectedSeat.hideZones.includes(target.zone) ? { ...target, near: true } : null;
+    if (!(foodStage ? target.slot : target.seat)) return null;
+    return { ...target, near: hit.distance <= (foodStage ? 2.38 : 2.2) };
+  }
+
+  function isBlocked(x, z) {
+    if (x < -6.38 + playerRadius || x > 6.38 - playerRadius ||
+        z < -8.11 + playerRadius || z > 10.99 - playerRadius) return true;
+    return walkBoxes.some(box =>
+      x > box.minX - playerRadius && x < box.maxX + playerRadius &&
+      z > box.minZ - playerRadius && z < box.maxZ + playerRadius);
+  }
+
+  function walk(dt) {
+    const forward = Number(keys.has('KeyW')) - Number(keys.has('KeyS'));
+    const sideways = Number(keys.has('KeyD')) - Number(keys.has('KeyA'));
+    const distance = walkSpeed * dt / (Math.hypot(forward, sideways) || 1);
+    const dx = (sideways * Math.cos(yaw) - forward * Math.sin(yaw)) * distance;
+    const dz = (-sideways * Math.sin(yaw) - forward * Math.cos(yaw)) * distance;
+    const { x, z } = camera.position;
+    if (!isBlocked(x + dx, z)) camera.position.x += dx;
+    if (!isBlocked(camera.position.x, z + dz)) camera.position.z += dz;
+    const moved = Math.hypot(camera.position.x - x, camera.position.z - z);
+    stride += moved * 6.3;
+    bob = T.MathUtils.lerp(bob, moved > .0001 ? .037 : 0, 1 - Math.exp(-12 * dt));
+    camera.position.y = spawn.y + Math.sin(stride) * bob;
+  }
+
+  function setTarget(target) {
+    canvasState.target = target;
+    choice.hidden = !target;
+    if (!target) return;
+    let name, detail;
+    if (target.zone) {
+      name = target.zone.spot.name;
+      detail = target.zone.spot.detail;
+    } else if (target.slot) {
+      const { slot, part } = target;
+      const { food } = slot;
+      const noise = food.id < 3 ? '低风险 · 小声波'
+        : food.id < 6 ? '中风险 · 中声波' : '高风险 · 大声波';
+      name = food.name + ' · 光盘 +' + food.finishPoints + ' 分';
+      const click = target.near ? '左键点击' : '走近后点击';
+      const action = !unlocked.has(food.id) ? '需 ' + food.cost + ' 金币 · ' + click + '解锁'
+        : !slot.open ? click + '开门'
+        : Math.abs(slot.hinge.rotation.y - doorAngle) > .24 ? '柜门正在打开'
+        : part === 'door' ? click + '关门' : click + '拿取';
+      detail = noise + ' · ' + food.eatTime + ' 秒 · ' +
+        (portions.length === maxPortions ? '已拿满，请进教室找座位' : action);
+    } else {
+      const { seat } = target;
+      name = seat.name + ' ×' + seat.multiplier.toFixed(1);
+      detail = seat.detail + (target.near ? ' · 左键点击入座' : ' · 走近后点击入座');
+    }
+    const label = byId('choiceName'), info = byId('choiceDetail');
+    if (label.textContent !== name) label.textContent = name;
+    if (info.textContent !== detail) info.textContent = detail;
+  }
+
+  const stageHeader = byId('stageHeader');
+  const stageTitle = byId('stageTitle');
+  const notice = byId('stageHint');
+
+  function refreshStageTitle() {
+    let heading = '';
+    if (state === STATE_HIDE_FOOD) heading = '课桌藏粮中';
+    else if (state === STATE_PLAYING) heading = '偷吃比赛中';
+    else if (state === STATE_SELECT_FOOD || state === STATE_SELECT_SEAT) {
+      const { x, z } = camera.position;
+      const inClassroom = Math.abs(x) < 6.42 && z > -8.11 && z < classroomRearZ;
+      const count = portions.length;
+      if (inClassroom) {
+        heading = count ? '教室内 · 请点击发光的空座位坐下'
+          : '教室内 · 尚未拿取食物（请先回后门储物柜拿取）';
+      } else {
+        heading = count ? '后门储物柜 · 已拿 ' + count + '/' + maxPortions + ' 份（可继续拿取或进入教室）'
+          : '后门储物柜 · 请先拿取 1~3 份食物';
+      }
+    }
+    if (stageTitle.textContent !== heading) stageTitle.textContent = heading;
+    stageHeader.hidden = !heading;
+  }
+  function showNotice(message, duration = Infinity) {
+    notice.textContent = message;
+    notice.hidden = !message;
+    feedbackUntil = stageClock + duration;
+  }
+
+  function setStage(next) {
+    state = next;
+    pauseButton.hidden = next === null;
+    showNotice('');
+    setTarget(null);
+    selection.hidden = next === null || next === STATE_PLAYING;
+    const choosingStash = next === STATE_HIDE_FOOD;
+    carryBar.hidden = choosingStash;
+    byId('hideControls').hidden = !choosingStash;
+    byId('walkControls').hidden = choosingStash;
+    for (const seat of seats) {
+      for (const zone of seat.hideZones) zone.marker.visible = choosingStash && seat === selectedSeat;
+    }
+    refreshStageTitle();
+    for (const seat of seats) seat.marker.visible = seat.outline.visible = next === STATE_SELECT_SEAT;
+  }
+
+  function interact() {
+    const target = pick();
+    if (!target) return;
+    if (!target.near) {
+      showNotice('走近后即可互动。', 1.35);
+      return;
+    }
+    if (target.zone) {
+      hidePortion(target.zone.spot);
+      return;
+    }
+    if (target.seat) {
+      chooseSeat(target.seat);
+      return;
+    }
+    if (portions.length === maxPortions) {
+      showNotice('已拿满，请进教室找座位。', 2.4);
+      return;
+    }
+    const { slot, part } = target;
+    const { food } = slot;
+    if (!unlocked.has(food.id)) {
+      syncWallet();
+      if (!unlocked.has(food.id)) {
+        if (coins < food.cost) {
+          showNotice('还差 ' + (food.cost - coins) + ' 金币。', 1.65);
+          return;
+        }
+        coins -= food.cost;
+        unlocked.add(food.id);
+        saveWallet();
+      }
+      slot.open = true;
+    } else if (!slot.open) {
+      slot.open = true;
+    } else if (Math.abs(slot.hinge.rotation.y - doorAngle) <= .24) {
+      if (part === 'door') slot.open = false;
+      else takeFood(food);
+    }
+  }
+
+  function moveCamera(waypoints, view, duration, onDone) {
+    pose.position.copy(view.position);
+    pose.lookAt(view.target);
+    canvasState.travel = {
+      curve: new T.CatmullRomCurve3([camera.position.clone(), ...waypoints, view.position]),
+      from: camera.quaternion.clone(), to: pose.quaternion.clone(),
+      fromFov: viewFov, toFov: view.fov, time: 0, duration, onDone
+    };
+    setTarget(null);
+  }
+
+  function updateTravel(dt) {
+    const move = canvasState.travel;
+    if (!move) return;
+    move.time += dt;
+    const t = Math.min(1, move.time / move.duration);
+    const smooth = t * t * (3 - 2 * t);
+    move.curve.getPoint(smooth, camera.position);
+    camera.quaternion.copy(move.from).slerp(move.to, smooth);
+    viewFov = T.MathUtils.lerp(move.fromFov, move.toFov, smooth);
+    setFov();
+    if (t === 1) {
+      canvasState.travel = null;
+      move.onDone();
+    }
+  }
+
+  function resetRound() {
+    clearInput();
+    if (selectedSeat) selectedSeat.deskBook.visible = true;
+    clearWaves();
+    elapsed = score = finishedCount = biteCharge = streak = reaction = cooldown = flash = lean = cover = 0;
+    lives = 3;
+    feint = scanFollowedFeint = false;
+    selectedSeat = null;
+    activeIndex = -1;
+    stashFlight = drawerAction = null;
+    lastWheel = -Infinity;
+    portions.length = 0;
+    dishModels.clear();
+    foodSlots.replaceChildren();
+    steamPuffs.length = cabinetSteamCount;
+    updateCarryBar();
+    canvasState.travel = null;
+    for (const slot of cells) {
+      slot.open = false;
+      slot.hinge.rotation.y = 0;
+      slot.model.visible = true;
+      slot.model.scale.setScalar(.245);
+    }
+    dish.visible = rightHand.visible = leftHand.visible = false;
+    yaw = stride = bob = 0;
+    pitch = -.03;
+    camera.position.copy(spawn);
+    camera.rotation.set(pitch, yaw, 0);
+    viewFov = 70;
+    hud.hidden = roundCoins.hidden = true;
+  }
+
+  function closePauseMenu() {
+    if (!paused) return;
+    paused = false;
+    pauseMenu.close();
+    last = performance.now();
+  }
+
+  function togglePause() {
+    if (state === null) return;
+    if (paused) {
+      closePauseMenu();
+      if (audioOutput) audioOutput.gain.value = 1;
+      pauseButton.blur();
+      return;
+    }
+    paused = true;
+    clearInput();
+    if (audioOutput) audioOutput.gain.value = 0;
+    pauseMenu.showModal();
+    resumeButton.focus();
+  }
+
+  function startRound() {
+    closePauseMenu();
+    unlockAudio();
+    syncWallet();
+    start.blur();
+    pauseButton.blur();
+    resetRound();
+    menu.hidden = true;
+    setStage(STATE_SELECT_FOOD);
+    setFov();
+  }
+
+  function returnToMenu() {
+    closePauseMenu();
+    disconnectAudio();
+    syncWallet();
+    resetRound();
+    setStage(null);
+    setFov();
+    title.textContent = '教室偷吃比赛';
+    summary.textContent = '趁老师背对教室时偷吃。粉笔声一停，就该收手了。';
+    start.textContent = '开始比赛';
+    menu.hidden = false;
+    start.focus();
+  }
+
+  start.addEventListener('click', startRound);
+  pauseButton.addEventListener('click', togglePause);
+  resumeButton.addEventListener('click', togglePause);
+  byId('restartButton').addEventListener('click', startRound);
+  byId('exitButton').addEventListener('click', returnToMenu);
+  pauseMenu.addEventListener('cancel', event => {
+    event.preventDefault();
+    if (paused) togglePause();
+  });
+
+  function updateCarryBar() {
+    const names = portions.map(portion => portion.food.name).join('、');
+    const suffix = portions.length === maxPortions ? ' · 已拿满，请进教室找座位' : '';
+    carryBar.textContent = '已拿食物：' + portions.length + ' / ' + maxPortions + (names ? ' · ' + names : '') + suffix;
+  }
+
+  function takeFood(food) {
+    portions.push({ food, eaten: 0 });
+    updateCarryBar();
+    if (state === STATE_SELECT_FOOD) setStage(STATE_SELECT_SEAT);
+    else refreshStageTitle();
+    showNotice(portions.length === maxPortions ? '已拿满，请进教室找座位。'
+      : '已拿取' + food.name + '。可以再拿，或进教室选座。', 2.4);
+  }
+
+  function chooseSeat(seat) {
+    if (!portions.length) return;
+    selectedSeat = seat;
+    const { x, z } = seat.deskGroup.position;
+    const position = new T.Vector3(x, 1.96, z + 1.59);
+    const target = position.clone().add(new T.Vector3(0, -Math.tan(T.MathUtils.degToRad(40)), -1));
+    clearInput();
+    showNotice('正在' + seat.name + '落座…');
+    moveCamera([new T.Vector3(x, 2.10, z + 1.15)], { position, target, fov: 68 }, .85, beginStashing);
+  }
+
+  function stashHeading() {
+    const index = portions.findIndex(portion => !portion.spot);
+    return '请点击选择藏匿位置（第 ' + (index + 1) + '/' + portions.length + ' 份：' + portions[index].food.name + '）';
+  }
+
+  function beginStashing() {
+    selectedSeat.deskGroup.add(dish);
+    dish.position.set(0, 0, 0);
+    dish.visible = true;
+    yaw = 0;
+    pitch = -T.MathUtils.degToRad(40);
+    camera.rotation.set(pitch, yaw, 0);
+    setStage(STATE_HIDE_FOOD);
+    showNotice(stashHeading());
+  }
+
+  function hidePortion(spot) {
+    const portion = portions.find(item => !item.spot);
+    const count = portions.filter(item => item.spot === spot).length;
+    const target = new T.Vector3(...spot.point);
+    target.x += [0, -.155, .155][count];
+    const from = dishModels.worldToLocal(camera.localToWorld(new T.Vector3(.25, -.17, -.54)));
+    const plate = group(dishModels, ...from.toArray());
+    portion.spot = spot;
+    portion.plate = plate;
+    portion.home = target;
+    portion.model = foodModel(plate, portion.food, spot.scale, spot.id !== 'drawer');
+    portion.mark = new T.Mesh(portionMarker, markerMaterial);
+    portion.mark.rotation.x = -Math.PI / 2;
+    portion.mark.visible = false;
+    plate.add(portion.mark);
+    stashFlight = { plate, from, target, elapsed: 0 };
+    setTarget(null);
+    showNotice('正在藏好' + portion.food.name + '…');
+  }
+
+  function updateStashing(dt) {
+    if (!stashFlight) return;
+    const flight = stashFlight;
+    flight.elapsed += dt;
+    const progress = Math.min(1, flight.elapsed / .44);
+    const eased = progress * progress * (3 - 2 * progress);
+    flight.plate.position.lerpVectors(flight.from, flight.target, eased);
+    flight.plate.position.y += Math.sin(Math.PI * progress) * .095;
+    if (progress < 1) return;
+    stashFlight = null;
+    if (portions.some(portion => !portion.spot)) {
+      showNotice(stashHeading());
+      return;
+    }
+    for (const zone of selectedSeat.hideZones) zone.marker.visible = false;
+    const { x, z } = selectedSeat.deskGroup.position;
+    const view = { position: new T.Vector3(x, 1.53, z + 1.12), target: new T.Vector3(x, 1.71, z - 8.88), fov: 53 };
+    showNotice('食物已藏好，准备开吃。');
+    clearInput();
+    moveCamera([], view, .66, beginPlay);
+  }
+
+  function beginPlay() {
+    selectedSeat.deskBook.visible = true;
+    portions.forEach((portion, index) => {
+      const card = document.createElement('div');
+      card.className = 'foodSlot';
+      const label = document.createElement('strong');
+      label.textContent = (index + 1) + ' · ' + portion.food.name;
+      const location = document.createElement('small');
+      location.textContent = portion.spot.name;
+      location.style.display = 'block';
+      const bar = document.createElement('progress');
+      bar.max = 100;
+      bar.setAttribute('aria-label', portion.food.name + '进度');
+      const status = document.createElement('span');
+      card.append(label, location, bar, status);
+      foodSlots.append(card);
+      portion.ui = { card, bar, status };
+    });
+    selectPortion(0);
+    updatePortions();
+    clearInput();
+    enter('write');
+    phaseLength = range(5.3, 6.3);
+    setStage(STATE_PLAYING);
+    setFov();
+    byId('runChoice').textContent = selectedSeat.name + ' ×' + selectedSeat.multiplier.toFixed(1);
+    hud.hidden = false;
+    labelHUD();
+  }
+
+  function selectPortion(index) {
+    const portion = portions[index];
+    if (!portion || portion.eaten >= portion.food.eatTime || activeIndex === index) return;
+    activeIndex = index;
+    biteCharge = streak = 0;
+  }
+
+  function nextPortion(direction = 1) {
+    const count = portions.length;
+    for (let offset = 1; offset <= count; offset++) {
+      const index = (activeIndex + offset * direction + count) % count;
+      if (portions[index].eaten < portions[index].food.eatTime) return index;
+    }
+    return -1;
+  }
+
+  function updatePortions() {
+    portions.forEach(({ food, eaten, model, mark, ui, spot, plate, home }, index) => {
+      const ratio = eaten / food.eatTime;
+      const complete = ratio >= 1;
+      const active = !complete && index === activeIndex;
+      model.visible = !complete;
+      model.scale.setScalar(spot.scale * Math.max(.001, 1 - ratio));
+      const draw = drawerAction?.portion === portions[index] ? drawerAction.draw : 0;
+      plate.position.copy(home);
+      plate.position.z += draw * .27;
+      plate.position.y += draw * .105;
+      mark.visible = active;
+      ui.card.classList.toggle('active', active);
+      ui.card.classList.toggle('done', complete);
+      ui.bar.value = ratio * 100;
+      const drawerLabel = drawerAction?.portion === portions[index]
+        ? { pull: '取出中 · ', put: '塞回中 · ' }[drawerAction.phase] : '';
+      const label = complete ? '已光盘' : (drawerLabel || '') + Math.floor(ratio * 100) + '%';
+      if (ui.status.textContent !== label) ui.status.textContent = label;
+    });
+  }
+
+  function updateSelection(dt) {
+    if (canExplore()) {
+      turnView(dt);
+      walk(dt);
+      refreshStageTitle();
+      setTarget(pick());
+      if (!notice.hidden && stageClock >= feedbackUntil) showNotice('');
+    }
+    if (state === STATE_HIDE_FOOD) {
+      if (canHide()) {
+        turnView(dt);
+        setTarget(pick());
+      }
+      for (const zone of selectedSeat.hideZones) {
+        const hot = canvasState.target?.zone === zone;
+        zone.marker.scale.setScalar(hot ? 1.12 : 1);
+        zone.material.opacity = hot ? .68 : .40;
+        zone.material.emissiveIntensity = hot ? 1.25 : .55;
+      }
+      updateStashing(dt);
+    }
+    const blend = 1 - Math.exp(-dt * 11);
+    for (const slot of cells) {
+      const { food, hinge, model, leaf, lock, panel } = slot;
+      const locked = !unlocked.has(food.id);
+      const hot = canvasState.target?.slot === slot;
+      hinge.rotation.y = T.MathUtils.lerp(hinge.rotation.y, slot.open ? doorAngle : 0, blend);
+      lock.visible = locked;
+      panel.material.color.setHex(locked ? 0x3c4652 : food.color);
+      panel.material.emissive.setHex(locked ? 0xa1b7d2 : food.color);
+      panel.material.emissiveIntensity = hot ? .28 : locked ? 0 : .065;
+      leaf.scale.setScalar(T.MathUtils.lerp(leaf.scale.x, hot && !slot.open ? 1.035 : 1, blend));
+      model.scale.setScalar(T.MathUtils.lerp(model.scale.x, hot && slot.open ? .28 : .245, blend));
+    }
+    if (state === STATE_SELECT_SEAT) {
+      seats.forEach((seat, i) => {
+        const hot = canvasState.target?.seat === seat;
+        seat.marker.rotation.y = stageClock * .85 + i;
+        seat.marker.position.y = 1.51 + Math.sin(stageClock * 2.3 + i) * .057;
+        seat.marker.scale.setScalar(hot ? 1.25 : 1);
+        seat.glow.emissiveIntensity = hot ? 1.35 : .65;
+      });
+    }
+  }
+
+  function updateSteam() {
+    for (const { puff, phase, base } of steamPuffs) {
+      const cycle = (stageClock * .78 + phase) % 1;
+      puff.position.y = base + cycle * .74;
+      puff.rotation.z = .21 * Math.sin(cycle * Math.PI * 2 + phase);
+      puff.scale.y = .30 * (.43 + .57 * Math.sin(cycle * Math.PI));
+    }
+  }
+
+  function endRound(perfect = false) {
+    drawerAction = null;
+    updatePortions();
+    setStage(null);
+    clearInput();
+    clearWaves();
+    const bonus = lives === 3 && (perfect || elapsed >= 60) ? 50 : 0;
+    const timeBonus = perfect ? Math.floor(Math.max(0, 60 - elapsed) + 1e-8) * 2 : 0;
+    const earned = Math.floor(score / 10) + bonus + timeBonus;
+    syncWallet();
+    coins += earned;
+    saveWallet();
+    roundCoins.textContent = '本局获得金币 +' + earned + (bonus ? ' · 满血 +50' : '') +
+      (perfect ? ' · 剩余时间奖励 +' + timeBonus : '') + ' · 当前总金币 ' + coins +
+      (storageReady ? '' : ' · 进度仅在当前页面保留');
+    roundCoins.hidden = false;
+    title.textContent = perfect ? '完美光盘' : score >= 440 ? '神级干饭王' : score >= 280 ? '无声大胃王' :
+      score >= 120 ? '课桌老手' : '潜行新人';
+    summary.textContent = (perfect ? '提前吃光全部食物！' : lives ? '下课了！' : '三条命用完了。') +
+      ' 吃完 ' + finishedCount + ' / ' + portions.length + ' 份，获得 ' + score + ' 分。' +
+      ' 本局选择：' + portions.map(portion => portion.food.name).join('、') + ' · ' + selectedSeat.name + '。';
+    selectedSeat.deskBook.visible = true;
+    leftHand.visible = rightHand.visible = false;
+    start.textContent = '下一局';
+    hud.hidden = true;
+    menu.hidden = false;
+  }
+
+  function advanceTeacher(dt) {
+    phaseAge += dt;
+    if (phaseAge >= phaseLength) {
+      if (phase === 'write') {
+        if (feint) {
+          feint = false;
+          enter('scan');
+        } else enter('warn');
+      } else if (phase === 'warn') enter('scan');
+      else {
+        feint = elapsed > 32 && !scanFollowedFeint && Math.random() < .42;
+        scanFollowedFeint = feint;
+        enter('write');
+      }
+    }
+    if (phaseAge >= nextCue) {
+      if (phase === 'write' && !feint) sound('chalk');
+      if (phase === 'scan') sound('heart');
+      nextCue += phase === 'scan' ? .71 : .43;
+    }
+  }
+
+  function updateTeacher() {
+    const scan = state === STATE_PLAYING && phase === 'scan';
+    const warn = state === STATE_PLAYING && phase === 'warn';
+    warning.intensity = warn ? .30 + .09 * Math.sin(phaseAge * 37) : 0;
+    const yaw = scan ? sweepSide * .39 * Math.cos(Math.PI * phaseAge / phaseLength) : Math.PI;
+    teacher.rotation.y = yaw;
+    posture.rotation.z = warn ? .042 * Math.sin(phaseAge * 68) : 0;
+    const stashing = state === STATE_HIDE_FOOD;
+    const writing = stashing || (state === STATE_PLAYING && phase === 'write' && !feint);
+    const writingTime = stashing ? stageClock : phaseAge;
+    chalkArm.scale.y = scan ? 1 : 1.46;
+    chalkArm.rotation.x = scan ? 0 : -1.77 + (writing ? Math.sin(writingTime * 14) * .17 : 0);
+    chalkArm.rotation.z = scan ? .13 : -.24 + (writing ? Math.sin(writingTime * 9) * .16 : 0);
+    cone.visible = scan;
+    spot.intensity = scan ? 11.5 : 0;
+    if (scan) {
+      teacherHead.getWorldPosition(eye);
+      heading.set(Math.sin(yaw), -.07, Math.cos(yaw)).normalize();
+      eye.addScaledVector(heading, .26);
+      aim.copy(eye).addScaledVector(heading, 14);
+      cone.position.copy(eye);
+      cone.lookAt(aim);
+      spot.position.copy(eye);
+      spot.target.position.copy(aim);
+    }
+  }
+
+  function makeWave(portion, strength, muffled) {
+    const { food, plate, spot: stash } = portion;
+    const material = new T.MeshBasicMaterial({
+      color: food.color, transparent: true, opacity: muffled ? .61 : .84,
+      blending: T.AdditiveBlending, depthWrite: false
+    });
+    const ring = new T.Mesh(waveGeometry, material);
+    plate.getWorldPosition(ring.position);
+    ring.position.y = plate.position.y + .04;
+    const distance = Math.hypot(ring.position.x - teacher.position.x, ring.position.z - teacher.position.z);
+    ring.rotation.x = -Math.PI / 2;
+    ring.scale.setScalar(.16);
+    scene.add(ring);
+    const { radius, growth, speed } = food;
+    const acoustic = stash.id === 'bag' ? .70 : 1;
+    const thickness = food.id < 3 ? .48 : food.id < 6 ? .78 : 1;
+    waves.push({
+      ring, radius: .16, speed: (speed + strength * 4) * acoustic, thickness, distance,
+      limit: (radius + strength * growth) * acoustic * (muffled ? .90 : 1),
+      opacity: muffled ? .61 : .84
+    });
+  }
+  function removeWave(index) {
+    const { ring } = waves[index];
+    scene.remove(ring);
+    ring.material.dispose();
+    waves.splice(index, 1);
+  }
+  function clearWaves() {
+    for (let i = waves.length - 1; i >= 0; i--) removeWave(i);
+  }
+  function updateWaves(dt) {
+    let heard = false;
+    for (let i = waves.length - 1; i >= 0; i--) {
+      const wave = waves[i];
+      const previous = wave.radius;
+      wave.radius += dt * wave.speed;
+      if (previous < wave.distance && wave.radius >= wave.distance && wave.limit >= wave.distance) {
+        heard = heard || phase === 'scan';
+      }
+      wave.ring.scale.set(wave.radius, wave.radius, wave.radius * wave.thickness);
+      wave.ring.material.opacity = wave.opacity * Math.max(0, 1 - wave.radius / wave.limit) ** .65;
+      if (wave.radius >= wave.limit) removeWave(i);
+    }
+    return heard;
+  }
+  function caught() {
+    lives--;
+    cooldown = 1.45;
+    reaction = .43;
+    flash = .88;
+    biteCharge = streak = 0;
+    drawerAction = null;
+    sound('alarm');
+    clearWaves();
+  }
+
+  function addPoints(points) {
+    score = Math.round((score + points * selectedSeat.multiplier) * 10) / 10;
+  }
+
+  function eatPortion(portion, dt, hiding) {
+    const { food } = portion;
+    const previous = Math.floor(portion.eaten + 1e-8);
+    portion.eaten += dt;
+    if (portion.eaten + 1e-8 >= food.eatTime) portion.eaten = food.eatTime;
+    const wholeSeconds = Math.floor(portion.eaten + 1e-8) - previous;
+    if (wholeSeconds) addPoints(wholeSeconds * food.baseRate);
+    streak = Math.min(1, streak + dt * .52);
+    biteCharge += dt * (hiding ? .72 : 1) * (1 + streak * .65);
+    if (biteCharge >= food.biteTime || portion.eaten === food.eatTime) {
+      biteCharge = Math.max(0, biteCharge - food.biteTime);
+      sound('crunch');
+      makeWave(portion, streak, hiding);
+    }
+    if (portion.eaten === food.eatTime) {
+      addPoints(food.finishPoints);
+      finishedCount++;
+      selectPortion(nextPortion());
+      return false;
+    }
+    return true;
+  }
+
+  function drawerStep(dt, portion, held) {
+    if (!drawerAction) {
+      if (!held || portion.spot.id !== 'drawer') return { eatDt: held ? dt : 0, exposed: null };
+      drawerAction = { portion, phase: 'pull', time: 0, draw: 0 };
+    }
+    const action = drawerAction;
+    if (action.phase !== 'put' && (!held || action.portion !== portion)) {
+      action.phase = 'put';
+      action.time = 0;
+      action.from = action.draw;
+    }
+    action.time += dt;
+    if (action.phase === 'put') {
+      action.draw = action.from * Math.max(0, 1 - action.time / drawerDelay);
+      if (action.time + 1e-8 >= drawerDelay) drawerAction = null;
+      return { eatDt: 0, exposed: action.portion };
+    }
+    if (action.phase === 'ready') return { eatDt: dt, exposed: null };
+    action.draw = Math.min(1, action.time / drawerDelay);
+    if (action.time + 1e-8 >= drawerDelay) {
+      action.phase = 'ready';
+      return { eatDt: Math.max(0, action.time - drawerDelay), exposed: action.portion };
+    }
+    return { eatDt: 0, exposed: action.portion };
+  }
+
+  const stashRayPoint = new T.Vector3();
+  function sweptByTeacher(portion) {
+    portion.plate.getWorldPosition(stashRayPoint);
+    const dx = stashRayPoint.x - teacher.position.x;
+    const dz = stashRayPoint.z - teacher.position.z;
+    const yaw = sweepSide * .39 * Math.cos(Math.PI * phaseAge / phaseLength);
+    const distance = Math.hypot(dx, dz);
+    return distance > 0 && distance < 20 && (dx * Math.sin(yaw) + dz * Math.cos(yaw)) / distance >= Math.cos(.34);
+  }
+
+  function updateGame(dt) {
+    dt = Math.min(dt, 60 - elapsed);
+    elapsed += dt;
+    cooldown = Math.max(0, cooldown - dt);
+    reaction = Math.max(0, reaction - dt);
+    advanceTeacher(dt);
+    const hiding = keys.has('ShiftLeft') || keys.has('ShiftRight') || buttons.has(2);
+    const portion = portions[activeIndex];
+    const held = reaction === 0 && (keys.has('Space') || buttons.has(0));
+    const action = drawerStep(dt, portion, held);
+    let eating = action.eatDt > 0;
+    const heard = updateWaves(dt);
+    const visibleSteam = eating && portion.food.id >= 6 && portion.spot.id === 'books' && sweptByTeacher(portion);
+    const exposedDrawer = action.exposed && sweptByTeacher(action.exposed);
+    if (cooldown === 0 && (heard || (phase === 'scan' && ((eating && !hiding) || visibleSteam || exposedDrawer)))) {
+      caught();
+      eating = false;
+    }
+    if (eating) {
+      eating = eatPortion(portion, action.eatDt, hiding);
+      if (!eating && drawerAction?.portion === portion) drawerAction = null;
+    } else {
+      biteCharge = 0;
+      streak = Math.max(0, streak - dt * 1.65);
+    }
+    updatePortions();
+    updatePlayer(dt, eating, hiding, drawerAction?.portion || portion);
+    labelHUD();
+    const perfect = finishedCount === portions.length && elapsed < 60 && lives > 0;
+    if (perfect || lives <= 0 || elapsed >= 60) endRound(perfect);
+  }
+
+  function updatePlayer(dt, eating, hiding, portion) {
+    const { food, spot } = portion;
+    const handling = drawerAction && drawerAction.phase !== 'ready';
+    const draw = drawerAction?.draw || 0;
+    const blend = 1 - Math.exp(-dt * 16);
+    lean += ((eating || handling ? 1 : 0) - lean) * blend;
+    cover += ((hiding ? 1 : 0) - cover) * blend;
+    if (lean < .002) lean = 0;
+    if (cover < .002) cover = 0;
+    const chew = eating ? Math.sin(elapsed * 38) * .004 : 0;
+    camera.rotation.x = .018 - spot.tilt * lean + chew;
+    camera.position.y = 1.53 - .07 * lean + chew;
+    const grab = Math.sin(Math.PI * Math.min(1, biteCharge / food.biteTime));
+    rightHand.visible = lean > .025;
+    rightHand.position.set(.24 - grab * .16,
+      -.49 + lean * (.31 + grab * .097) - (handling ? .17 * (1 - draw) : 0),
+      -.54 + grab * .16 - (handling ? .15 * (1 - draw) : 0));
+    rightHand.rotation.z = -.37 + grab * .31;
+    handSnacks.forEach((snack, i) => {
+      snack.visible = foods[i] === food && (handling ? draw > .27 : eating && biteCharge > food.biteTime * .16);
+    });
+    leftHand.visible = cover > .12;
+    leftHand.position.set(-.10 + cover * .04, -.55 + cover * .415, -.58);
+    leftHand.rotation.z = .22 * (1 - cover);
+    selectedSeat.deskBook.visible = cover <= .12;
+  }
+
+  function setFov() {
+    const vertical = Math.tan(T.MathUtils.degToRad(viewFov / 2));
+    const widthFit = state === STATE_PLAYING ? 1 : 1.65;
+    const fit = Math.max(1, widthFit / camera.aspect);
+    camera.fov = Math.min(150, T.MathUtils.radToDeg(2 * Math.atan(vertical * fit)));
+    camera.updateProjectionMatrix();
+  }
+
+  function resize() {
+    camera.aspect = innerWidth / innerHeight;
+    setFov();
+    renderer.setSize(innerWidth, innerHeight);
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  let last = performance.now();
+  function render(now) {
+    const dt = Math.min(.1, Math.max(0, (now - last) / 1000));
+    last = now;
+    if (paused) {
+      renderer.render(scene, camera);
+      requestAnimationFrame(render);
+      return;
+    }
+    if (!document.hidden) {
+      stageClock += dt;
+      updateSteam();
+      if (state === STATE_PLAYING) updateGame(dt);
+      else {
+        updateSelection(dt);
+        updateTravel(dt);
+      }
+    }
+    updateTeacher();
+    for (const { torso, head, phase: offset, style } of rivals) {
+      const beat = elapsed * (1.05 + style * .13) + offset;
+      const sneak = state === STATE_PLAYING && phase === 'write' ? Math.pow(Math.max(0, Math.sin(beat)), 8) : 0;
+      torso.rotation.x = -.19 * sneak;
+      torso.rotation.z = .03 * Math.sin(beat) * sneak;
+      head.rotation.y = .21 * Math.sin(beat * .83);
+    }
+    flash = Math.max(0, flash - dt);
+    byId('flash').style.opacity = flash * (.56 + .44 * Math.sin(flash * 48) ** 2);
+    renderer.render(scene, camera);
+    requestAnimationFrame(render);
+  }
+  scene.traverse(object => { if (object.isMesh) pickSurfaces.push(object); });
+  rightHand.visible = leftHand.visible = false;
+  requestAnimationFrame(render);
+})();
+</script>
+</body>
+</html>
