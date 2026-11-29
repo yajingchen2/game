@@ -7,13 +7,17 @@
 <style>
   :root { color-scheme: dark; font-family: system-ui, sans-serif; color: #f4f5f7; }
   * { box-sizing: border-box; }
-  body { margin: 0; background: #172536; overflow: hidden; user-select: none; }
+  body { margin: 0; background: #bce4ff; overflow: hidden; user-select: none; }
   canvas { display: block; width: 100%; height: 100%; }
   #shade, #flash, #hud, #menu { position: fixed; inset: 0; }
   #shade, #flash, #wallet, #wallet *, #hud, #hud *,
   #menu, #menu *, #selection, #selection *, #stageHeader, #stageHeader * { pointer-events: none; }
-  #menu button { pointer-events: auto; }
-  #shade { background: radial-gradient(ellipse at 52% 47%, transparent 35%, #07132188 100%); }
+  #menu button, #lockerExit { pointer-events: auto; }
+  #lockerExit { position: fixed; z-index: 2; left: 50%; bottom: 16px; transform: translateX(-50%); padding: 9px 20px; font-size: 13px; white-space: nowrap; }
+  @media (max-height: 520px) {
+    #lockerExit { left: auto; right: 12px; transform: none; padding: 8px 10px; }
+  }
+  #shade { background: radial-gradient(ellipse at 52% 47%, transparent 65%, #28437216 100%); }
   #flash { opacity: 0; background: radial-gradient(ellipse, #f42e3925, #f32949bd); }
   #hud { display: grid; grid-template-columns: 1fr auto; align-content: start; gap: 18px; padding: clamp(16px, 3vw, 42px); }
   #hud[hidden], #menu[hidden] { display: none; }
@@ -49,7 +53,7 @@
   #menu { display: grid; align-items: center; background: linear-gradient(95deg, #101b2af2, #111d2bb0 40%, #111d2b1a 85%); padding: clamp(22px, 8vw, 110px); }
   #selection { position: fixed; inset: 0; pointer-events: none; text-align: center; }
   #stageHeader { position: fixed; top: 5%; left: 50%; width: min(88%, 740px); transform: translateX(-50%); text-align: center; }
-  #stageTitle { margin: 0; font-size: clamp(17px, 2.6vw, 32px); line-height: 1.35; text-shadow: 0 2px 10px #111b29; }
+  #stageTitle { margin: 0; font-size: clamp(17px, 2.6vw, 32px); line-height: 1.35; text-shadow: 0 1px 3px #142235, 0 2px 10px #142235b8; }
   #stageHint { width: fit-content; max-width: 100%; margin: 10px auto 0; }
   @media (max-width: 1100px) {
     #stageHeader { top: calc(clamp(16px, 3vw, 42px) + 44px); }
@@ -94,6 +98,7 @@
 <div id="selection" hidden>
   <div id="choice" hidden aria-live="polite"><strong id="choiceName"></strong><span id="choiceDetail"></span></div>
   <div id="carryBar" aria-live="polite"></div>
+  <button id="lockerExit" type="button" hidden>返回走廊 / 进入教室</button>
   <div id="hideControls" class="controlsHint" hidden>右键上下拖动或 W/S 抬头、低头 | 左键选择藏匿点</div>
   <div id="walkControls" class="controlsHint">WASD 移动 | 右键拖动或 Q/E 转视角 | 左键点击柜子/座位互动</div>
 </div>
@@ -112,6 +117,7 @@
   <button id="exitButton" class="secondary" type="button">返回主菜单</button>
 </dialog>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
 <script>
 (() => {
   'use strict';
@@ -131,10 +137,13 @@
   const roundCoins = byId('roundCoins');
   const STATE_SELECT_FOOD = 'STATE_SELECT_FOOD';
   const STATE_SELECT_SEAT = 'STATE_SELECT_SEAT';
+  const STATE_LOCKER_ZOOM = 'STATE_LOCKER_ZOOM';
   const STATE_HIDE_FOOD = 'STATE_HIDE_FOOD';
   const STATE_PLAYING = 'STATE_PLAYING';
   let state = null;
   let paused = false;
+  let lockerExitGuide = false;
+  const lockerExit = byId('lockerExit');
 
   function showError(message) {
     title.textContent = '教室加载失败';
@@ -163,8 +172,7 @@
   document.body.prepend(renderer.domElement);
 
   const scene = new T.Scene();
-  scene.background = new T.Color(0x253546);
-  scene.fog = new T.FogExp2(scene.background, .054);
+  scene.background = new T.Color(0xbce4ff);
   const camera = new T.PerspectiveCamera(53, 1, .035, 65);
   const spawn = new T.Vector3(2.46, 1.70, 10.38);
   const walkSpeed = 2.75;
@@ -176,18 +184,18 @@
   camera.position.copy(spawn);
   camera.rotation.x = pitch;
   scene.add(camera);
-  const hemi = new T.HemisphereLight(0xa4c4ef, 0x3d4561, .75);
+  const hemi = new T.HemisphereLight(0xfff4df, 0xb7c9ef, 1.25);
   scene.add(hemi);
-  const sun = new T.DirectionalLight(0xffe0b0, 2.05);
-  sun.position.set(-13, 5.4, 1);
-  sun.target.position.set(2, 0, -3);
+  const sun = new T.DirectionalLight(0xffeed6, 2.25);
+  sun.position.set(14, 6.2, 5.6);
+  sun.target.position.set(0, 0, -1.5);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
   Object.assign(sun.shadow.camera, {
     left: -11, right: 11, top: 11, bottom: -11, near: .5, far: 32
   });
   sun.shadow.camera.updateProjectionMatrix();
-  sun.shadow.normalBias = .035;
+  sun.shadow.normalBias = .024;
   sun.shadow.bias = -.0003;
   scene.add(sun, sun.target);
   const warning = new T.HemisphereLight(0xffc26b, 0x674c2b, 0);
@@ -206,8 +214,13 @@
   const poly = new T.SphereGeometry(1, 12, 8);
   const skin = 0xc88459;
   const hair = 0x38272a;
-  const frame = 0x354855;
-  const wood = 0x7a7580;
+  const frame = 0xb8c4cc;
+  const wood = 0xe1a561;
+  const woodTrim = 0xaa693d;
+  const chairBlue = 0x255bc9;
+  const wallPaint = 0xf5e9d9;
+  const wallPanel = 0xaebfce;
+  const wallRail = 0xc9d7df;
   function group(parent, x = 0, y = 0, z = 0) {
     const g = new T.Group();
     g.position.set(x, y, z);
@@ -240,71 +253,260 @@
     return prop;
   }
 
-  // 窗墙的开口由独立墙块围出，光线穿过窗框投影。
-  box(scene, 0x515d6a, 0, -.14, -1, 13, .28, 16);
-  for (let i = -8; i <= 8; i++) {
-    box(scene, 0x43505f, 0, .001, i, 12.9, .003, .013);
+  // 地毯使用小尺寸可平铺的确定性纹理，保留阴影且无需请求外部素材。
+  const carpet = box(scene, 0x1e2a78, 0, -.14, 1.42, 13, .28, 19.30);
+  carpet.material = carpet.material.clone();
+  carpet.material.roughness = 1;
+  carpet.material.metalness = 0;
+  carpet.castShadow = false;
+  const grainPixels = new Uint8Array(64 * 64 * 4);
+  let grainSeed = 8429;
+  for (let i = 0; i < grainPixels.length; i += 4) {
+    grainSeed = (Math.imul(grainSeed, 1664525) + 1013904223) >>> 0;
+    const shade = 218 + (grainSeed >>> 27);
+    grainPixels.set([shade, shade, shade, 255], i);
   }
-  box(scene, 0x606c7a, 0, 2.2, -8.2, 13, 4.4, .18);
-  box(scene, 0x4d5e72, 6.5, 2.2, -1, .16, 4.4, 14.4);
-  // 后墙留出门洞，开启的门扇靠在右侧。
-  box(scene, 0x425267, -2.55, 2.2, 6.25, 7.9, 4.4, .18);
-  box(scene, 0x425267, 5.05, 2.2, 6.25, 2.9, 4.4, .18);
-  box(scene, 0x425267, 2.5, 3.57, 6.25, 2.2, 1.66, .18);
-  for (const x of [1.4, 3.6]) box(scene, 0x718597, x, 1.36, 6.27, .13, 2.72, .28);
-  box(scene, 0x718597, 2.5, 2.72, 6.27, 2.33, .13, .28);
-  box(scene, 0x415c74, 3.53, 1.31, 7.23, .13, 2.6, 1.88);
-  box(scene, 0xc5a677, 3.43, 1.18, 7.98, .12, .075, .19);
-  box(scene, 0x4e5c69, 0, -.13, 8.64, 12.96, .26, 4.97);
-  box(scene, 0x41556b, 0, 1.9, 11.08, 13, 3.8, .17);
-  for (const x of [-6.49, 6.49]) box(scene, 0x475968, x, 1.9, 8.62, .18, 3.8, 4.8);
-  const hallLight = new T.PointLight(0xffd7ae, 1.6, 4.8, 2);
-  hallLight.position.set(.1, 3.03, 8.63);
+  const carpetGrain = new T.DataTexture(grainPixels, 64, 64, T.RGBAFormat);
+  carpetGrain.wrapS = carpetGrain.wrapT = T.RepeatWrapping;
+  carpetGrain.repeat.set(26, 38.6);
+  carpetGrain.magFilter = T.LinearFilter;
+  carpetGrain.minFilter = T.LinearMipmapLinearFilter;
+  carpetGrain.generateMipmaps = true;
+  carpetGrain.needsUpdate = true;
+  carpet.material.map = carpetGrain;
+
+  function panelWall(x, z, width, depth) {
+    box(scene, wallPaint, x, 2.2, z, width, 4.4, depth);
+    box(scene, wallPanel, x, .52, z, width + .02, 1.04, depth + .02);
+    box(scene, wallRail, x, 1.055, z, width + .04, .07, depth + .06);
+    box(scene, 0xe0c7ae, x, .068, z, width + .04, .136, depth + .04);
+  }
+
+  panelWall(0, -8.2, 13, .18);
+  panelWall(-6.5, -1, .18, 14.4);
+  // 保持后门、门框和过道的开口尺寸。
+  panelWall(-2.55, 6.25, 7.9, .18);
+  panelWall(5.05, 6.25, 2.9, .18);
+  box(scene, wallPaint, 2.5, 3.57, 6.25, 2.2, 1.66, .18);
+  for (const x of [1.4, 3.6]) box(scene, 0xb77e50, x, 1.36, 6.27, .13, 2.72, .28);
+  box(scene, 0xb77e50, 2.5, 2.72, 6.27, 2.33, .13, .28);
+
+  function glazedDoor(parent, width) {
+    for (const side of [-1, 1]) {
+      box(parent, wood, side * (width - .23) / 2, 1.35, 0, .23, 2.6, .13);
+    }
+    box(parent, wood, 0, .72, 0, width - .46, 1.34, .13);
+    box(parent, wood, 0, 2.45, 0, width - .46, .40, .13);
+    box(parent, woodTrim, 0, 1.435, 0, width - .42, .09, .15);
+    box(parent, woodTrim, 0, 2.215, 0, width - .42, .09, .15);
+    const glass = box(parent, 0xb9e3f2, 0, 1.825, 0, width - .46, .69, .028);
+    glass.material = glass.material.clone();
+    glass.material.transparent = true;
+    glass.material.opacity = .34;
+    glass.material.depthWrite = false;
+    glass.castShadow = false;
+    box(parent, 0xdac59a, -width / 2 + .16, 1.15, .09, .12, .073, .09);
+  }
+
+  // 统一地毯后，走廊的边墙、开门和柜体只占用教室后墙以外的空间。
+  const hallLeft = .04;
+  const hallRight = 4.83;
+  const rearDoor = group(scene, 1.49, 0, 7.23);
+  rearDoor.rotation.y = -Math.PI / 2;
+  glazedDoor(rearDoor, 1.88);
+  box(scene, 0xcdafb6, hallLeft, 2.2, 8.67, .16, 4.4, 4.76);
+  box(scene, 0xf4e5d7, hallRight, 2.2, 8.67, .16, 4.4, 4.76);
+  box(scene, 0xf4e5d7, (hallLeft + hallRight) / 2, 2.2, 11.08, hallRight - hallLeft + .16, 4.4, .17);
+  box(scene, 0xe0ebf6, (hallLeft + hallRight) / 2, 4.34, 8.67, hallRight - hallLeft + .16, .16, 4.76);
+  // 薄贴面的门墙位于走廊一侧，保留教室内的护墙板与装饰。
+  box(scene, 0xf1e0ce, .70, 2.2, 6.395, 1.40, 4.4, .055);
+  box(scene, 0xf1e0ce, 4.22, 2.2, 6.395, 1.24, 4.4, .055);
+  box(scene, 0xf1e0ce, 2.5, 3.60, 6.40, 2.21, 1.6, .053);
+  const hallLight = new T.PointLight(0xffe5c1, 1.45, 6.2, 2);
+  hallLight.position.set(2.25, 3.52, 8.95);
   scene.add(hallLight);
   collisionBox(-2.55, 6.25, 7.9, .20);
   collisionBox(5.05, 6.25, 2.9, .20);
   collisionBox(1.4, 6.27, .13, .28);
   collisionBox(3.6, 6.27, .13, .28);
-  collisionBox(3.53, 7.23, .13, 1.88);
+  collisionBox(1.49, 7.23, .13, 1.88);
 
-  const cabinet = group(scene, -.62, 0, 7.10);
+  const cabinet = group(scene, .52, 0, 9.10);
+  cabinet.rotation.y = Math.PI / 2;
+  const cabinetYellow = 0xffb82e;
+  const cabinetDark = 0x95602d;
   const cellWidth = .88;
   const cellHeight = .81;
   const cabinetWidth = cellWidth * 3;
   const cabinetHeight = cellHeight * 3;
-  const cabinetBottom = .18;
+  const cabinetBottom = .19;
   const cabinetMiddle = cabinetBottom + cabinetHeight / 2;
-  const cabinetDepth = .84;
+  const cabinetDepth = .81;
   const cabinetFront = cabinetDepth / 2;
-  box(cabinet, 0x3a5367, 0, cabinetMiddle, -cabinetFront, cabinetWidth + .1, cabinetHeight + .1, .09);
-  for (let i = 0; i <= 3; i++) {
-    box(cabinet, 0x536d80, (i - 1.5) * cellWidth, cabinetMiddle, 0, .072, cabinetHeight + .07, cabinetDepth + .08);
-    box(cabinet, 0x536d80, 0, cabinetBottom + i * cellHeight, 0, cabinetWidth + .09, .068, cabinetDepth + .08);
-  }
-  box(cabinet, 0x354e62, 0, .08, 0, cabinetWidth + .08, .16, cabinetDepth + .08);
-  collisionBox(cabinet.position.x, cabinet.position.z, cabinetWidth + .10, cabinetDepth + .09);
 
-  box(scene, 0x4f6073, 0, 4.4, -1, 13, .16, 14.4);
-  box(scene, 0x475c6c, -6.5, .7, -1, .18, 1.4, 14.4);
-  box(scene, 0x536576, -6.5, 4.04, -1, .18, .72, 14.4);
-  for (const z of [-8, -4.5, -1, 2.5, 6]) {
-    box(scene, 0x506378, -6.5, 2.54, z, .2, 2.28, .19);
+  function roundedPanel(w, h, d, radius) {
+    const x = w / 2, y = h / 2, r = radius;
+    const contour = new T.Shape();
+    contour.moveTo(-x + r, -y);
+    contour.lineTo(x - r, -y);
+    contour.quadraticCurveTo(x, -y, x, -y + r);
+    contour.lineTo(x, y - r);
+    contour.quadraticCurveTo(x, y, x - r, y);
+    contour.lineTo(-x + r, y);
+    contour.quadraticCurveTo(-x, y, -x, y - r);
+    contour.lineTo(-x, -y + r);
+    contour.quadraticCurveTo(-x, -y, -x + r, -y);
+    return new T.ExtrudeGeometry(contour, { depth: d, bevelEnabled: false, curveSegments: 5 })
+      .translate(0, 0, -d / 2);
   }
-  for (const z of [-6.25, -2.75, .75, 4.25]) {
-    box(scene, 0x647686, -6.49, 2.54, z, .14, 2.28, .065);
-    box(scene, 0x647686, -6.49, 2.54, z, .14, .07, 3.49);
+  const cabinetRail = roundedPanel(cabinetWidth + .23, .15, cabinetDepth + .08, .068);
+  const cabinetSide = roundedPanel(.15, cabinetHeight + .14, cabinetDepth + .055, .068);
+  box(cabinet, cabinetDark, 0, cabinetMiddle, -cabinetFront, cabinetWidth + .09, cabinetHeight + .10, .09);
+  for (const side of [-1, 1]) {
+    mesh(cabinet, cabinetRail, cabinetYellow, 0, cabinetBottom + (side > 0 ? cabinetHeight : 0), 0);
+    mesh(cabinet, cabinetSide, cabinetYellow, side * (cabinetWidth / 2 + .043), cabinetMiddle, 0);
+    for (const z of [-.31, .31]) {
+      box(cabinet, 0xda9328, side * 1.13, .073, z, .19, .147, .17);
+    }
   }
-  box(scene, 0x896f59, 0, 2.22, -8.06, 7.9, 2.45, .12);
-  box(scene, 0x244746, 0, 2.24, -7.98, 7.72, 2.27, .08);
-  box(scene, 0x827768, 0, 1.08, -7.9, 7.86, .07, .19);
-  box(scene, 0xe5dece, -.95, 1.13, -7.85, .15, .028, .028);
-  box(scene, 0x69717b, 0, .13, -6.87, 8.7, .26, 1.92);
+  for (let i = 1; i <= 2; i++) {
+    box(cabinet, cabinetYellow, (i - 1.5) * cellWidth, cabinetMiddle, 0, .065, cabinetHeight, cabinetDepth + .035);
+    box(cabinet, cabinetYellow, 0, cabinetBottom + i * cellHeight, 0, cabinetWidth, .068, cabinetDepth + .045);
+  }
+  collisionBox(cabinet.position.x, cabinet.position.z, cabinetDepth + .09, cabinetWidth + .23);
+
+  const outlineBounds = new T.BoxGeometry(cabinetWidth + .31, cabinetHeight + .27, cabinetDepth + .16);
+  const cabinetOutline = new T.LineSegments(new T.EdgesGeometry(outlineBounds),
+    new T.LineBasicMaterial({ color: 0xffef9b, transparent: true, opacity: .55, depthWrite: false }));
+  cabinetOutline.position.set(0, cabinetMiddle, 0);
+  cabinetOutline.visible = false;
+  cabinet.add(cabinetOutline);
+
+  box(scene, 0xfff3e1, 0, 4.4, -1, 13, .16, 14.4);
+  const lampMaterial = new T.MeshStandardMaterial({
+    color: 0xfff5d8, emissive: 0xffcf82, emissiveIntensity: .95, roughness: .65
+  });
+  for (const x of [-3.5, 0, 3.5]) {
+    for (const z of [-4.4, 2.5]) {
+      box(scene, 0xd9d5cb, x, 4.265, z, .39, .105, 3.1);
+      const strip = box(scene, 0xfff5d8, x, 4.195, z, .30, .045, 2.98);
+      strip.material = lampMaterial;
+      strip.castShadow = false;
+    }
+  }
+
+  // 真正的窗洞与白色横竖窗格。窗外背景只负责显示，光线可以穿过。
+  const windows = [ [-7.48, -3.66], [-3.18, .64], [1.12, 4.94] ];
+  box(scene, wallPanel, 6.5, .535, -1, .18, 1.07, 14.4);
+  box(scene, wallRail, 6.48, 1.075, -1, .22, .07, 14.4);
+  box(scene, wallPaint, 6.5, 4.035, -1, .18, .73, 14.4);
+  const wallEnds = [-8.2, ...windows.flat(), 6.2];
+  for (let i = 0; i < wallEnds.length; i += 2) {
+    const [left, right] = wallEnds.slice(i, i + 2);
+    box(scene, wallPaint, 6.5, 2.37, (left + right) / 2, .18, 2.60, right - left);
+  }
+  for (const [lo, hi] of windows) {
+    const middle = (lo + hi) / 2;
+    const width = hi - lo;
+    box(scene, 0xf3eee3, 6.36, 1.11, middle, .43, .11, width + .20);
+    for (const z of [lo, lo + width / 3, hi - width / 3, hi]) {
+      box(scene, 0xfffcf3, 6.49, 2.36, z, .18, 2.53, .092);
+    }
+    for (const y of [1.12, 1.95, 2.78, 3.61]) {
+      box(scene, 0xfffcf3, 6.49, y, middle, .18, .082, width);
+    }
+  }
+
+  const outside = group(scene, 10.5, 0, 0);
+  const sky = box(outside, 0x94d5ff, 0, 4.5, 0, .035, 17, 70);
+  sky.material = new T.MeshBasicMaterial({color: 0x94d5ff});
+  for (const [y, z] of [[5, -15], [4.5, -6], [6.2, 1], [5.25, 9], [6.5, 18]]) {
+    shape(outside, 0xfff8eb, -.13, y, z, .14, .41, 1.15);
+    shape(outside, 0xfff8eb, -.14, y + .19, z + .53, .15, .47, .73);
+  }
+  for (const [y, z] of [[1.1, -12], [1.85, -5.7], [1.18, -.8], [1.45, 4], [1.9, 10]]) {
+    shape(outside, 0x85bb65, -.21, y, z, .21, .88, 1.65);
+    shape(outside, 0xa4d279, -.22, y + .48, z - .47, .18, .65, .91);
+    shape(outside, 0x5aaf76, -.24, y - .32, z + .66, .19, .63, 1.04);
+  }
+  outside.traverse(object => {
+    if (object.isMesh) {
+      object.castShadow = object.receiveShadow = false;
+      object.userData.decorativeBackdrop = true;
+    }
+  });
+
+  const potGeometry = new T.CylinderGeometry(.15, .10, .21, 10);
+  const soilGeometry = new T.CylinderGeometry(.135, .134, .025, 10);
+  function plant(parent, x, y, z, potColor, size = 1) {
+    const root = group(parent, x, y, z);
+    root.scale.setScalar(size);
+    mesh(root, potGeometry, potColor, 0, .105, 0);
+    mesh(root, soilGeometry, 0x664d39, 0, .212, 0);
+    for (let i = 0; i < 5; i++) {
+      const angle = i * Math.PI * 2 / 5;
+      const leaf = shape(root, i % 2 ? 0x459b60 : 0x7abd67,
+        Math.cos(angle) * .093, .30 + (i % 3) * .042, Math.sin(angle) * .093, .065, .15, .048);
+      leaf.rotation.set(Math.sin(angle) * .65, 0, -Math.cos(angle) * .65);
+    }
+  }
+  plant(scene, 6.22, 1.165, -5.9, 0xd98257);
+  plant(scene, 6.22, 1.165, -1.8, 0x608fcc, .86);
+  plant(scene, 6.22, 1.165, 2.15, 0xf0b861);
+  plant(scene, 6.22, 1.165, 4.40, 0xe4a0a1, .84);
+
+  function chalkboard(parent, width, height) {
+    box(parent, 0x245247, 0, 0, 0, width - .13, height - .13, .09);
+    for (const side of [-1, 1]) {
+      box(parent, woodTrim, side * (width - .092) / 2, 0, .025, .092, height, .12);
+      box(parent, woodTrim, 0, side * (height - .092) / 2, .025, width, .092, .12);
+    }
+    const ledge = -height / 2 - .035;
+    box(parent, 0xcb8c52, 0, ledge, .105, width - .15, .07, .23);
+    box(parent, 0xfff6df, -.39, ledge + .05, .15, .17, .028, .032);
+    box(parent, 0xe5f1ed, -.13, ledge + .05, .15, .12, .025, .028);
+    box(parent, 0xe5813f, .43, ledge + .065, .15, .24, .055, .10);
+  }
+  chalkboard(group(scene, 0, 2.22, -8.04), 7.9, 2.38);
+  const sideBoard = group(scene, -6.37, 2.12, -4.0);
+  sideBoard.rotation.y = Math.PI / 2;
+  chalkboard(sideBoard, 3.85, 1.65);
+
+  box(scene, 0xc6a27f, 0, .13, -6.87, 8.7, .26, 1.92);
   collisionBox(2.15, -6.65, 2.52, .98);
-  box(scene, 0x525d71, 2.15, .75, -6.65, 2.28, .97, .83);
-  box(scene, 0x8a7c74, 2.15, 1.27, -6.65, 2.52, .11, .98);
-  book(scene, 0x537b7d, 2.37, 1.36, -6.63, .44, .075, .32);
-  box(scene, 0x77738a, 5.77, 1.32, -8.05, .88, 2.62, .17);
-  box(scene, 0xc7a578, 5.48, 1.29, -7.94, .08, .24, .12);
+  box(scene, 0xbc7b48, 2.15, .75, -6.65, 2.28, .97, .83);
+  box(scene, 0xd49a5f, 2.15, .79, -6.22, 1.93, .73, .035);
+  box(scene, wood, 2.15, 1.27, -6.65, 2.52, .11, .98);
+  book(scene, 0x608781, 2.37, 1.36, -6.63, .44, .075, .32);
+  plant(scene, 3.15, 1.325, -6.80, 0xe7ba65, .92);
+  glazedDoor(group(scene, 5.77, 0, -8.03), .88);
+
+  const bulletin = group(scene, -2.37, 2.30, 6.10);
+  box(bulletin, woodTrim, 0, 0, 0, 2.66, 1.44, .12);
+  box(bulletin, 0xd5a26c, 0, 0, -.076, 2.47, 1.25, .04);
+  for (const [x, y, color, angle] of [
+    [-.90, .35, 0xf08078, .08], [-.43, -.24, 0xf6cf69, -.11],
+    [.02, .33, 0x91c4f1, -.06], [.43, -.11, 0x9dd19c, .10], [.86, .23, 0xf6deb3, -.13]
+  ]) {
+    box(bulletin, color, x, y, -.104, .31, .36, .018).rotation.z = angle;
+    shape(bulletin, 0xb96b49, x, y + .128, -.122, .024, .024, .017);
+  }
+
+  const bookshelf = group(scene, -5.36, 0, 6.18);
+  box(bookshelf, 0xb87b4a, 0, 1.08, .092, 1.52, 2.16, .10);
+  for (const side of [-1, 1]) box(bookshelf, wood, side * .72, 1.08, 0, .088, 2.16, .33);
+  const bookColors = [0x4f8ec7, 0xda785d, 0xeab755, 0x66a78a, 0x967caf, 0x5583ae];
+  for (let shelf = 0; shelf < 4; shelf++) {
+    const y = .18 + shelf * .49;
+    box(bookshelf, wood, 0, y, 0, 1.48, .075, .34);
+    for (let i = 0; i < 6; i++) {
+      const h = [.29, .32, .24, .36, .27, .33][(i + 2 * shelf) % 6];
+      const x = -.55 + i * .214;
+      box(bookshelf, bookColors[(i + shelf) % 6], x, y + .038 + h / 2, -.035, .166, h, .20);
+      box(bookshelf, 0xf4d6a9, x, y + h - .015, -.139, .105, .019, .012);
+    }
+  }
+  box(bookshelf, woodTrim, 0, 2.15, 0, 1.54, .085, .35);
 
   const rivals = [];
   const outfits = [0x367c79, 0x764661, 0xd8663b, 0x425f9a];
@@ -314,18 +516,18 @@
     collisionBox(x, z, 1.66, .92);
     box(d, wood, 0, .93, 0, 1.66, .11, .92);
     if (playerDesk) {
-      box(d, 0x59646f, 0, .615, -.02, 1.42, .055, .85);
-      for (const side of [-1, 1]) box(d, 0x68717a, side * .70, .756, -.02, .07, .26, .85);
+      box(d, 0xce935e, 0, .615, -.02, 1.42, .055, .85);
+      for (const side of [-1, 1]) box(d, 0xbd8b63, side * .70, .756, -.02, .07, .26, .85);
     } else {
-      box(d, 0x696b77, 0, .78, -.27, 1.48, .17, .09);
+      box(d, 0xc79465, 0, .78, -.27, 1.48, .17, .09);
     }
     for (const side of [-1, 1]) {
       for (const end of [-1, 1]) box(d, frame, side * .68, .45, end * .34, .079, .9, .079);
       box(d, frame, side * .33, .26, 1.02, .052, .52, .46);
       box(d, frame, side * .33, .53, 1.25, .052, .58, .065);
     }
-    box(d, 0x596975, 0, .49, 1.01, .74, .1, .56);
-    box(d, 0x687784, 0, .84, 1.26, .74, .25, .09);
+    box(d, chairBlue, 0, .49, 1.01, .74, .1, .56);
+    box(d, chairBlue, 0, .84, 1.26, .74, .25, .09);
     return d;
   }
 
@@ -458,26 +660,92 @@
 
   const teacher = group(scene, -.55, .26, -7.09);
   const posture = group(teacher);
+  const blockTeacher = group(posture);
   const coat = new T.CylinderGeometry(.47, .24, 1.12, 5);
-  mesh(posture, coat, 0xba873c, 0, 1.23, 0, 1, 1, .66);
+  mesh(blockTeacher, coat, 0xba873c, 0, 1.23, 0, 1, 1, .66);
   for (const side of [-1, 1]) {
-    box(posture, 0x343443, side * .13, .42, 0, .21, .82, .24);
-    box(posture, 0x412f2e, side * .13, .081, .055, .235, .16, .37);
+    box(blockTeacher, 0x343443, side * .13, .42, 0, .21, .82, .24);
+    box(blockTeacher, 0x412f2e, side * .13, .081, .055, .235, .16, .37);
   }
-  const teacherHead = group(posture, 0, 2.04, 0);
+  const teacherHead = group(blockTeacher, 0, 2.04, 0);
   shape(teacherHead, hair, 0, .03, -.045, .308, .351, .257);
   shape(teacherHead, skin, 0, -.035, .095, .229, .249, .178);
   for (const side of [-1, 1]) {
     shape(teacherHead, hair, side * .232, -.059, .005, .08, .259, .189);
-    box(posture, 0xe2cfab, side * .1, 1.68, .228, .17, .06, .037).rotation.z = side * .42;
+    box(blockTeacher, 0xe2cfab, side * .1, 1.68, .228, .17, .06, .037).rotation.z = side * .42;
   }
-  box(posture, 0x394d6b, 0, 1.42, .236, .1, .14, .034);
-  const chalkArm = group(posture, .35, 1.63, 0);
+  box(blockTeacher, 0x394d6b, 0, 1.42, .236, .1, .14, .034);
+  const chalkArm = group(blockTeacher, .35, 1.63, 0);
   chalkArm.scale.y = 1.46;
   box(chalkArm, 0xb98334, 0, -.23, 0, .145, .48, .17);
   shape(chalkArm, skin, 0, -.48, .01, .082, .099, .075);
   box(chalkArm, 0xf8dfbc, 0, -.54, .058, .044, .095, .035);
-  box(posture, 0xba873c, -.35, 1.42, 0, .15, .49, .17).rotation.z = -.11;
+  box(blockTeacher, 0xba873c, -.35, 1.42, 0, .15, .49, .17).rotation.z = -.11;
+
+  const teacherModelHeight = 1.7;
+  const modelEyes = group(posture, 0, teacherModelHeight * .90, 0);
+  let teacherModel = null;
+  let teacherMixer = null;
+  let teacherWritingAction = null;
+  let teacherIsWriting = false;
+
+  function loadTeacherModel() {
+    const onError = error => console.warn('[教师模型] 无法加载 ./teacher.glb，继续使用方块教师。', error);
+    if (typeof T.GLTFLoader !== 'function') {
+      onError(new Error('Three.js r128 GLTFLoader 未加载'));
+      return;
+    }
+    try {
+      new T.GLTFLoader().load('./teacher.glb', gltf => {
+        try {
+          if (!gltf.scene) throw new Error('GLB 缺少场景');
+          const model = gltf.scene;
+          // 如模型背对教室，取消下一行注释以翻转朝向。
+          // model.rotation.y = Math.PI;
+
+          // 在脱离场景的容器中测量，避免当前巡视旋转影响包围盒。
+          const alignment = new T.Group();
+          alignment.add(model);
+          const bounds = new T.Box3().setFromObject(alignment);
+          const size = bounds.getSize(new T.Vector3());
+          if (bounds.isEmpty() || !Number.isFinite(size.y) || size.y <= 1e-6) {
+            throw new Error('模型包围盒无效，无法计算身高');
+          }
+          const scale = teacherModelHeight / size.y;
+          const center = bounds.getCenter(new T.Vector3());
+          alignment.scale.setScalar(scale);
+          // 本地 y=0 是原教师站立的讲台台面。
+          alignment.position.set(-center.x * scale, -bounds.min.y * scale, -center.z * scale);
+
+          let meshCount = 0;
+          model.traverse(object => {
+            if (!object.isMesh) return;
+            meshCount++;
+            object.castShadow = true;
+            object.receiveShadow = true;
+          });
+          if (!meshCount) throw new Error('GLB 没有可显示的网格');
+
+          const writingClip = (gltf.animations || []).find(clip =>
+            /write|writing|chalk|板书|写字/i.test(clip.name));
+          const mixer = writingClip ? new T.AnimationMixer(model) : null;
+          const action = mixer ? mixer.clipAction(writingClip) : null;
+          const visual = new T.Group();
+          visual.add(alignment);
+          posture.add(visual);
+          visual.traverse(object => { if (object.isMesh) pickSurfaces.push(object); });
+          teacherModel = visual;
+          teacherMixer = mixer;
+          teacherWritingAction = action;
+          blockTeacher.visible = false;
+        } catch (error) {
+          onError(error);
+        }
+      }, undefined, onError);
+    } catch (error) {
+      onError(error);
+    }
+  }
 
   const cone = group(scene);
   const beam = new T.Mesh(
@@ -621,6 +889,9 @@
   }
 
   const targets = new Map();
+  const lockerDoorShape = roundedPanel(.79, .72, .068, .050);
+  const lockerTintShape = roundedPanel(.783, .713, .006, .046);
+  const doorColors = [0xa7c939, 0x168de0, 0xe7739e, 0x9259c4, 0xf28b23, 0x65bdbf, 0xe05048, 0x1e8ada, 0x60b63d];
   const cells = foods.map((food, i) => {
     const x = (i % 3 - 1) * cellWidth;
     const y = cabinetBottom + (Math.floor(i / 3) + .5) * cellHeight;
@@ -631,16 +902,25 @@
 
     const hinge = group(cell, -.40, 0, cabinetFront);
     const leaf = group(hinge, .40, 0, 0);
-    const panel = box(leaf, food.color, 0, 0, 0, .80, .73, .062);
+    const panel = mesh(leaf, lockerDoorShape, doorColors[i], 0, 0, 0);
     panel.material = panel.material.clone();
-    box(leaf, 0x32495b, 0, -.30, .035, .71, .018, .03);
-    box(leaf, 0xdcc6a4, .28, 0, .065, .11, .047, .09);
+    panel.material.roughness = .58;
+    const tint = mesh(leaf, lockerTintShape, 0x222431, 0, 0, .039);
+    tint.material = tint.material.clone();
+    tint.material.transparent = true;
+    tint.material.opacity = .37;
+    tint.material.depthWrite = false;
+    tint.castShadow = false;
+    for (const y of [-.205, .205]) {
+      box(hinge, 0x6e6559, .015, y, .045, .042, .145, .052);
+    }
+    shape(leaf, 0xffdd84, .281, 0, .075, .068, .068, .059);
     const lock = group(leaf, -.07, 0, .056);
     mesh(lock, lockBow, 0xd6dee7, 0, .042, .021);
     box(lock, 0xc6d3de, 0, -.028, .026, .15, .12, .047);
     shape(lock, 0x303948, 0, -.035, .054, .016, .026, .006);
 
-    const slot = { food, model, hinge, leaf, panel, lock, open: false };
+    const slot = { food, model, hinge, leaf, panel, tint, lock, open: false };
     targets.set(leaf, { slot, part: 'door' });
     targets.set(model, { slot, part: 'inside' });
     targets.set(interior, { slot, part: 'inside' });
@@ -750,7 +1030,8 @@
   const canExplore = () => !paused && !canvasState.travel &&
     (state === STATE_SELECT_FOOD || state === STATE_SELECT_SEAT);
   const canHide = () => !paused && state === STATE_HIDE_FOOD && !canvasState.travel && !stashFlight;
-  const canPoint = () => canExplore() || canHide();
+  const canUseLocker = () => !paused && state === STATE_LOCKER_ZOOM && !canvasState.travel;
+  const canPoint = () => canExplore() || canHide() || canUseLocker();
   const mouse = new T.Vector2();
   let mouseInView = false;
   let lookDrag = null;
@@ -794,6 +1075,11 @@
   });
   document.body.addEventListener('mousedown', event => {
     if (paused || event.target?.closest?.('button')) return;
+    if (canUseLocker() && event.button === 2) {
+      event.preventDefault();
+      leaveLocker();
+      return;
+    }
     if (state === STATE_PLAYING && (event.button === 0 || event.button === 2)) {
       event.preventDefault();
       buttons.add(event.button);
@@ -901,7 +1187,8 @@
 
   function pick() {
     const hiding = state === STATE_HIDE_FOOD;
-    const foodStage = !hiding && camera.position.z >= classroomRearZ;
+    const zoomed = state === STATE_LOCKER_ZOOM;
+    const foodStage = !hiding && (zoomed || camera.position.z >= classroomRearZ);
     if (!mouseInView || (!hiding && !foodStage && portions.length === 0)) return null;
     scene.updateMatrixWorld(true);
     raycaster.setFromCamera(mouse, camera);
@@ -916,14 +1203,17 @@
     if (!hit) return null;
     let node = hit.object;
     while (node && !targets.has(node)) node = node.parent;
+    const hitCabinet = hit.object === cabinet || cabinet.getObjectById(hit.object.id) !== undefined;
+    if (foodStage && !zoomed) return hitCabinet ? { locker: true, near: true } : null;
     if (!node) return null;
     const target = targets.get(node);
     if (hiding) return target.zone && selectedSeat.hideZones.includes(target.zone) ? { ...target, near: true } : null;
     if (!(foodStage ? target.slot : target.seat)) return null;
-    return { ...target, near: hit.distance <= (foodStage ? 2.38 : 2.2) };
+    return { ...target, near: zoomed || hit.distance <= 2.2 };
   }
 
   function isBlocked(x, z) {
+    if (z >= 6.42 && (x < hallLeft + playerRadius + .08 || x > hallRight - playerRadius - .08)) return true;
     if (x < -6.38 + playerRadius || x > 6.38 - playerRadius ||
         z < -8.11 + playerRadius || z > 10.99 - playerRadius) return true;
     return walkBoxes.some(box =>
@@ -951,7 +1241,10 @@
     choice.hidden = !target;
     if (!target) return;
     let name, detail;
-    if (target.zone) {
+    if (target.locker) {
+      name = '零食柜';
+      detail = '左键点击查看九格柜';
+    } else if (target.zone) {
       name = target.zone.spot.name;
       detail = target.zone.spot.detail;
     } else if (target.slot) {
@@ -983,7 +1276,8 @@
 
   function refreshStageTitle() {
     let heading = '';
-    if (state === STATE_HIDE_FOOD) heading = '课桌藏粮中';
+    if (state === STATE_LOCKER_ZOOM) heading = '九格零食柜';
+    else if (state === STATE_HIDE_FOOD) heading = '课桌藏粮中';
     else if (state === STATE_PLAYING) heading = '偷吃比赛中';
     else if (state === STATE_SELECT_FOOD || state === STATE_SELECT_SEAT) {
       const { x, z } = camera.position;
@@ -993,8 +1287,10 @@
         heading = count ? '教室内 · 请点击发光的空座位坐下'
           : '教室内 · 尚未拿取食物（请先回后门储物柜拿取）';
       } else {
-        heading = count ? '后门储物柜 · 已拿 ' + count + '/' + maxPortions + ' 份（可继续拿取或进入教室）'
-          : '后门储物柜 · 请先拿取 1~3 份食物';
+        heading = count && lockerExitGuide
+          ? '已拿 ' + count + '/' + maxPortions + ' 份食物，请穿过前方敞开的门进入教室找座位'
+          : count ? '后门储物柜 · 已拿 ' + count + '/' + maxPortions + ' 份（可继续拿取或进入教室）'
+            : '后门储物柜 · 请先拿取 1~3 份食物';
       }
     }
     if (stageTitle.textContent !== heading) stageTitle.textContent = heading;
@@ -1015,7 +1311,8 @@
     const choosingStash = next === STATE_HIDE_FOOD;
     carryBar.hidden = choosingStash;
     byId('hideControls').hidden = !choosingStash;
-    byId('walkControls').hidden = choosingStash;
+    byId('walkControls').hidden = choosingStash || next === STATE_LOCKER_ZOOM;
+    lockerExit.hidden = true;
     for (const seat of seats) {
       for (const zone of seat.hideZones) zone.marker.visible = choosingStash && seat === selectedSeat;
     }
@@ -1028,6 +1325,10 @@
     if (!target) return;
     if (!target.near) {
       showNotice('走近后即可互动。', 1.35);
+      return;
+    }
+    if (target.locker) {
+      enterLocker();
       return;
     }
     if (target.zone) {
@@ -1068,7 +1369,8 @@
     pose.position.copy(view.position);
     pose.lookAt(view.target);
     canvasState.travel = {
-      curve: new T.CatmullRomCurve3([camera.position.clone(), ...waypoints, view.position]),
+      curve: waypoints.length ? new T.CatmullRomCurve3([camera.position.clone(), ...waypoints, view.position]) : null,
+      fromPosition: camera.position.clone(), toPosition: view.position,
       from: camera.quaternion.clone(), to: pose.quaternion.clone(),
       fromFov: viewFov, toFov: view.fov, time: 0, duration, onDone
     };
@@ -1081,7 +1383,8 @@
     move.time += dt;
     const t = Math.min(1, move.time / move.duration);
     const smooth = t * t * (3 - 2 * t);
-    move.curve.getPoint(smooth, camera.position);
+    if (move.curve) move.curve.getPoint(smooth, camera.position);
+    else camera.position.lerpVectors(move.fromPosition, move.toPosition, smooth);
     camera.quaternion.copy(move.from).slerp(move.to, smooth);
     viewFov = T.MathUtils.lerp(move.fromFov, move.toFov, smooth);
     setFov();
@@ -1091,7 +1394,39 @@
     }
   }
 
+  function enterLocker() {
+    const position = new T.Vector3(3.55, cabinetMiddle + .03, cabinet.position.z);
+    const target = new T.Vector3(cabinet.position.x, position.y, cabinet.position.z);
+    const needsDetour = camera.position.x < 1.74 && camera.position.z < 8.35;
+    const waypoints = needsDetour
+      ? [new T.Vector3(camera.position.x, position.y, 8.65)] : [];
+    clearInput();
+    setStage(STATE_LOCKER_ZOOM);
+    moveCamera(waypoints, { position, target, fov: 60 }, .67, () => {
+      lockerExit.hidden = false;
+      showNotice('左键选食物 · 右键返回走廊', 3.2);
+    });
+  }
+
+  function leaveLocker() {
+    if (!canUseLocker()) return;
+    clearInput();
+    setTarget(null);
+    lockerExit.hidden = true;
+    const position = spawn.clone();
+    const target = position.clone().add(new T.Vector3(0, -.03, -1));
+    moveCamera([], { position, target, fov: 70 }, .64, () => {
+      yaw = stride = bob = 0;
+      pitch = -.03;
+      lockerExitGuide = portions.length > 0;
+      setStage(portions.length ? STATE_SELECT_SEAT : STATE_SELECT_FOOD);
+      if (!portions.length) showNotice('先看看左边的零食柜，挑选本局要带进教室的食物', 6);
+    });
+  }
+  lockerExit.addEventListener('click', leaveLocker);
+
   function resetRound() {
+    lockerExitGuide = false;
     clearInput();
     if (selectedSeat) selectedSeat.deskBook.visible = true;
     clearWaves();
@@ -1155,6 +1490,7 @@
     menu.hidden = true;
     setStage(STATE_SELECT_FOOD);
     setFov();
+    showNotice('先看看左边的零食柜，挑选本局要带进教室的食物', 6);
   }
 
   function returnToMenu() {
@@ -1337,10 +1673,20 @@
     if (canExplore()) {
       turnView(dt);
       walk(dt);
+      if (camera.position.z < classroomRearZ) {
+        lockerExitGuide = false;
+        if (notice.textContent === '先看看左边的零食柜，挑选本局要带进教室的食物') showNotice('');
+      }
       refreshStageTitle();
       setTarget(pick());
       if (!notice.hidden && stageClock >= feedbackUntil) showNotice('');
     }
+    if (canUseLocker()) {
+      setTarget(pick());
+      if (!notice.hidden && stageClock >= feedbackUntil) showNotice('');
+    }
+    cabinetOutline.visible = canExplore() && camera.position.z >= classroomRearZ;
+    cabinetOutline.material.opacity = canvasState.target?.locker ? 1 : .56 + Math.sin(stageClock * 3.4) * .24;
     if (state === STATE_HIDE_FOOD) {
       if (canHide()) {
         turnView(dt);
@@ -1356,13 +1702,12 @@
     }
     const blend = 1 - Math.exp(-dt * 11);
     for (const slot of cells) {
-      const { food, hinge, model, leaf, lock, panel } = slot;
+      const { food, hinge, model, leaf, lock, tint, panel } = slot;
       const locked = !unlocked.has(food.id);
       const hot = canvasState.target?.slot === slot;
       hinge.rotation.y = T.MathUtils.lerp(hinge.rotation.y, slot.open ? doorAngle : 0, blend);
-      lock.visible = locked;
-      panel.material.color.setHex(locked ? 0x3c4652 : food.color);
-      panel.material.emissive.setHex(locked ? 0xa1b7d2 : food.color);
+      lock.visible = tint.visible = locked;
+      panel.material.emissive.setHex(locked ? 0xe9bf78 : panel.material.color.getHex());
       panel.material.emissiveIntensity = hot ? .28 : locked ? 0 : .065;
       leaf.scale.setScalar(T.MathUtils.lerp(leaf.scale.x, hot && !slot.open ? 1.035 : 1, blend));
       model.scale.setScalar(T.MathUtils.lerp(model.scale.x, hot && slot.open ? .28 : .245, blend));
@@ -1437,7 +1782,7 @@
     }
   }
 
-  function updateTeacher() {
+  function updateTeacher(dt) {
     const scan = state === STATE_PLAYING && phase === 'scan';
     const warn = state === STATE_PLAYING && phase === 'warn';
     warning.intensity = warn ? .30 + .09 * Math.sin(phaseAge * 37) : 0;
@@ -1450,10 +1795,20 @@
     chalkArm.scale.y = scan ? 1 : 1.46;
     chalkArm.rotation.x = scan ? 0 : -1.77 + (writing ? Math.sin(writingTime * 14) * .17 : 0);
     chalkArm.rotation.z = scan ? .13 : -.24 + (writing ? Math.sin(writingTime * 9) * .16 : 0);
+    if (teacherModel) {
+      if (teacherWritingAction && teacherIsWriting !== writing) {
+        if (writing) teacherWritingAction.reset().play();
+        else teacherWritingAction.stop();
+        teacherIsWriting = writing;
+      }
+      if (teacherMixer && writing) teacherMixer.update(dt);
+      teacherModel.rotation.x = writing && !teacherWritingAction
+        ? .032 + .016 * Math.sin(writingTime * 6.5) : 0;
+    }
     cone.visible = scan;
     spot.intensity = scan ? 11.5 : 0;
     if (scan) {
-      teacherHead.getWorldPosition(eye);
+      (teacherModel ? modelEyes : teacherHead).getWorldPosition(eye);
       heading.set(Math.sin(yaw), -.07, Math.cos(yaw)).normalize();
       eye.addScaledVector(heading, .26);
       aim.copy(eye).addScaledVector(heading, 14);
@@ -1677,7 +2032,7 @@
         updateTravel(dt);
       }
     }
-    updateTeacher();
+    updateTeacher(document.hidden ? 0 : dt);
     for (const { torso, head, phase: offset, style } of rivals) {
       const beat = elapsed * (1.05 + style * .13) + offset;
       const sneak = state === STATE_PLAYING && phase === 'write' ? Math.pow(Math.max(0, Math.sin(beat)), 8) : 0;
@@ -1690,8 +2045,9 @@
     renderer.render(scene, camera);
     requestAnimationFrame(render);
   }
-  scene.traverse(object => { if (object.isMesh) pickSurfaces.push(object); });
+  scene.traverse(object => { if (object.isMesh && !object.userData.decorativeBackdrop) pickSurfaces.push(object); });
   rightHand.visible = leftHand.visible = false;
+  loadTeacherModel();
   requestAnimationFrame(render);
 })();
 </script>
