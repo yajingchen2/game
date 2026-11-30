@@ -1373,29 +1373,33 @@ Z2xURgIAAACUXz4AwHEBAEpTT057ImFzc2V0Ijp7ImdlbmVyYXRvciI6Iktocm9ub3MgZ2xURiBCbGVu
 
   function buildStudentArms(torso, look, style, offset, seated) {
     const shoulderHeight = look.torso[look.torso.length - 1][0] - .058;
+    const arms = [];
     for (const side of [-1,1]) {
+      const limb = group(torso);
       const x = side * (look.shoulder + .006);
       const r = look.arm;
       const shoulder = [x-side*.065,shoulderHeight + .016-offset,-.005];
+      arms.push({ root: limb, shoulder: new T.Vector3(...shoulder), side });
       const sleeveEnd = [x+side*.021,look.sleeveEnd-.047-offset,.012];
       const elbow = [x+side*.048,shoulderHeight-look.armLength*.51-offset,seated ? .051 : .002];
       const wrist = seated ? [x+side*.038,shoulderHeight-look.armLength*.85-offset,.149]
         : [x+side*.051,shoulderHeight-look.armLength*.86-offset,.014];
       const palm = [wrist[0]-side*.005,wrist[1]-.024,wrist[2]+(seated ? .024 : .009)];
       const tips = [palm[0]-side*.015,palm[1]-.026,palm[2]+.007];
-      studentTube(torso, look.skin, [shoulder,sleeveEnd,elbow,wrist,palm,tips],
+      studentTube(limb, look.skin, [shoulder,sleeveEnd,elbow,wrist,palm,tips],
         [0,r*.92,r*.87,r*.60,r*.61,0], .88);
-      studentTube(torso, look.top, [shoulder,[x,shoulder[1]-.031,.004],sleeveEnd],
+      studentTube(limb, look.top, [shoulder,[x,shoulder[1]-.031,.004],sleeveEnd],
         [0,r*1.10,r*1.08], 1.04);
       if (style === 0) {
-        studentTube(torso, look.trim, [[sleeveEnd[0]-side*.005,sleeveEnd[1]+.015,sleeveEnd[2]-.003],sleeveEnd],
+        studentTube(limb, look.trim, [[sleeveEnd[0]-side*.005,sleeveEnd[1]+.015,sleeveEnd[2]-.003],sleeveEnd],
           [r*1.106,r*1.096], 1.045);
       }
-      studentOval(torso, look.skin, palm[0]-side*.025,palm[1]+.001,palm[2]+.014,.014,.022,.014).rotation.z = side * -.30;
+      studentOval(limb, look.skin, palm[0]-side*.025,palm[1]+.001,palm[2]+.014,.014,.022,.014).rotation.z = side * -.30;
       for (const finger of [-1,0,1]) {
-        studentOval(torso, look.skin, tips[0]+finger*.013,tips[1]+Math.abs(finger)*.004,tips[2],.011,.017,.014);
+        studentOval(limb, look.skin, tips[0]+finger*.013,tips[1]+Math.abs(finger)*.004,tips[2],.011,.017,.014);
       }
     }
+    return arms;
   }
 
   function buildStudentLegs(model, look, style, seated, waist) {
@@ -1459,7 +1463,7 @@ Z2xURgIAAACUXz4AwHEBAEpTT057ImFzc2V0Ijp7ImdlbmVyYXRvciI6Iktocm9ub3MgZ2xURiBCbGVu
     if (style === 3) {
       for (const side of [-1,1]) studentOval(torso, 0xc4c2b9, side * .082, .423-offset, .138, .021, .023, .009);
     }
-    buildStudentArms(torso, look, style, offset, seated);
+    const arms = buildStudentArms(torso, look, style, offset, seated);
     buildStudentLegs(model, look, style, seated, waist);
     const pivot = look.face[0][0];
     const head = group(torso, 0, pivot-offset, 0);
@@ -1497,7 +1501,7 @@ Z2xURgIAAACUXz4AwHEBAEpTT057ImFzc2V0Ijp7ImdlbmVyYXRvciI6Iktocm9ub3MgZ2xURiBCbGVu
       const curve = new T.CatmullRomCurve3(points);
       studentMesh(head, new T.TubeGeometry(curve, 12, height*.25, 6), 0x804942);
     }
-    return { model, torso, head, eyePairs };
+    return { model, torso, head, eyePairs, arms };
   }
 
   const studentModelFiles = ['student-3', 'student-4', 'student-1', 'student-2'];
@@ -1919,6 +1923,7 @@ Z2xURgIAAACUXz4AwHEBAEpTT057ImFzc2V0Ijp7ImdlbmVyYXRvciI6Iktocm9ub3MgZ2xURiBCbGVu
   }
 
   function animateTeacher(mode, dt, speed = mode === 'walk' ? 1.45 : 1) {
+    restorePushArms();
     const next = teacherActions[mode] || teacherActions.idle;
     if (next && next !== teacherAction) {
       next.reset().setEffectiveWeight(1).setEffectiveTimeScale(speed).play();
@@ -3188,198 +3193,376 @@ Z2xURgIAAACUXz4AwHEBAEpTT057ImFzc2V0Ijp7ImdlbmVyYXRvciI6Iktocm9ub3MgZ2xURiBCbGVu
   const headPatBeats = [.53, .88];
   const frontAisleZ = -5.46;
 
-  // Failure cutscene: rush 0–1.2, lift 1.2–1.8, throw 1.8–3.0,
-  // landing/hold 3.0–3.6. All timing follows the paused/visible game clock.
+  // Final-life cutscene: stage the student at the door, brace behind them,
+  // then shove forward. Actor separation is a cinematic constraint, not physics.
+  const EJECTION_TIMING = { reveal: .6, ready: 1.7, wind: 4.2, push: 4.65, launch: 4.85, land: 5.75, end: 6.55 };
   let ejection = null;
-  const ejectionSounds = [];
   const ejectionPose = new T.PerspectiveCamera();
   const smoothEjection = t => { t = T.MathUtils.clamp(t, 0, 1); return t * t * (3 - 2 * t); };
+  const playerAvatar = group(scene);
+  playerAvatar.name = 'Player stand-in';
+  const playerActor = buildStudent(playerAvatar, 0, true);
+  const playerWalker = buildStudent(playerAvatar, 0, false);
+  for (const actor of [playerActor, playerWalker]) {
+    actor.model.scale.multiplyScalar(.92);
+    actor.model.updateWorldMatrix(true, true);
+    const size = new T.Box3().setFromObject(actor.model).getSize(new T.Vector3());
+    actor.model.scale.x *= Math.min(1, .48 / size.x);
+  }
+  playerWalker.model.visible = playerAvatar.visible = false;
+  const pushAudioSources = [];
 
-  function stopEjectionSounds() {
-    for (const node of ejectionSounds.splice(0)) {
-      try { node.stop(); } catch { /* Already ended. */ }
-      node.disconnect();
+  function pushSound(impact = false) {
+    if (!audioOutput || !audio || audio.state !== 'running') return;
+    const now = audio.currentTime, duration = impact ? .32 : .28;
+    const gain = audio.createGain();
+    gain.gain.setValueAtTime(.001, now);
+    gain.gain.exponentialRampToValueAtTime(impact ? .32 : .18, now + .015);
+    gain.gain.exponentialRampToValueAtTime(.001, now + duration);
+    gain.connect(audioOutput);
+    let source;
+    if (impact) {
+      source = audio.createOscillator(); source.type = 'sine';
+      source.frequency.setValueAtTime(85, now);
+      source.frequency.exponentialRampToValueAtTime(32, now + duration);
+      source.connect(gain);
+    } else {
+      if (!noise) { gain.disconnect(); return; }
+      source = audio.createBufferSource(); source.buffer = noise;
+      const filter = audio.createBiquadFilter(); filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(1500, now);
+      filter.frequency.exponentialRampToValueAtTime(300, now + duration);
+      source.connect(filter).connect(gain);
+      source.onended = () => { source.disconnect(); filter.disconnect(); gain.disconnect(); };
+    }
+    if (impact) source.onended = () => { source.disconnect(); gain.disconnect(); };
+    source.start(now); source.stop(now + duration);
+    pushAudioSources.push(source);
+  }
+
+  let pushArmModel=null;
+  const pushArms=[];
+  function restorePushArms() {
+    for(const arm of pushArms)for(const joint of arm.joints) {
+      if(joint.base){joint.bone.quaternion.copy(joint.base);joint.base=null;}
+    }
+  }
+  function applyPushArms(v) {
+    const Tm=EJECTION_TIMING,t=v.time;
+    if(t<Tm.wind||t>Tm.launch+.28||!teacherModel)return;
+    if(pushArmModel!==teacherModel) {
+      pushArmModel=teacherModel;pushArms.length=0;
+      const bones=[];teacherModel.traverse(node=>{if(node.isBone)bones.push(node);});
+      const name=node=>node.name.toLowerCase().replace(/[^a-z0-9]/g,'');
+      for(const [side,sign] of [['l',-1],['r',1]]) {
+        const find=part=>bones.find(node=>name(node)===part+side);
+        const upper=find('upperarm01'),lower=find('lowerarm01'),wrist=find('wrist');
+        if(upper&&lower&&wrist)pushArms.push({upper,lower,wrist,sign,joints:[upper,lower].map(bone=>({bone,base:null}))});
+      }
+    }
+    const wind=smoothEjection((t-Tm.wind)/(Tm.push-Tm.wind));
+    const thrust=smoothEjection((t-Tm.push)/(Tm.launch-Tm.push));
+    const recoil=1-smoothEjection((t-Tm.launch)/.28);
+    const weight=(.55*wind*(1-thrust)+.98*thrust)*recoil;
+    const forward=new T.Vector3(Math.sin(teacherFacing),0,Math.cos(teacherFacing));
+    const right=new T.Vector3(Math.cos(teacherFacing),0,-Math.sin(teacherFacing));
+    const at=bone=>bone.getWorldPosition(new T.Vector3());
+    const aim=(bone,child,target,maxAngle)=>{
+      const from=at(child).sub(at(bone)),to=target.clone().sub(at(bone));
+      if(from.lengthSq()<1e-8||to.lengthSq()<1e-8)return;
+      const delta=new T.Quaternion().setFromUnitVectors(from.normalize(),to.normalize());
+      const world=bone.getWorldQuaternion(new T.Quaternion()).premultiply(delta);
+      const local=bone.parent.getWorldQuaternion(new T.Quaternion()).invert().multiply(world);
+      // Bound the shortest rotation instead of writing Euler angles or axial twist.
+      bone.quaternion.rotateTowards(local,maxAngle*weight);
+      bone.updateWorldMatrix(false,true);
+    };
+    teacher.updateWorldMatrix(true,true);
+    for(const arm of pushArms) {
+      for(const joint of arm.joints)joint.base=joint.bone.quaternion.clone();
+      const shoulder=at(arm.upper),elbow=at(arm.lower),hand=at(arm.wrist);
+      const a=shoulder.distanceTo(elbow),b=elbow.distanceTo(hand);
+      if(a<.01||b<.01)continue;
+      const target=teacher.position.clone().addScaledVector(right,arm.sign*.22)
+        .addScaledVector(forward,Math.min((a+b)*(.35+.57*thrust),v.gap-.28));
+      target.y=shoulder.y-.28+.10*thrust;
+      const axis=target.clone().sub(shoulder);
+      const distance=T.MathUtils.clamp(axis.length(),Math.abs(a-b)+.025,(a+b)*.95);axis.normalize();
+      const end=shoulder.clone().addScaledVector(axis,distance);
+      const pole=right.clone().multiplyScalar(arm.sign*.45).add(new T.Vector3(0,-1,0));
+      pole.addScaledVector(axis,-pole.dot(axis)).normalize();
+      const along=(a*a-b*b+distance*distance)/(2*distance);
+      const bend=Math.sqrt(Math.max(0,a*a-along*along));
+      const jointTarget=shoulder.clone().addScaledVector(axis,along).addScaledVector(pole,bend);
+      aim(arm.upper,arm.lower,jointTarget,1.35);
+      aim(arm.lower,arm.wrist,end,1.35);
     }
   }
 
-  function ejectionSound(impact = false) {
-    if (!audioOutput || !audio || audio.state !== 'running') return;
-    const at = audio.currentTime;
-    const duration = impact ? .38 : 1.2;
-    const gain = audio.createGain();
-    gain.gain.setValueAtTime(.001, at);
-    gain.gain.exponentialRampToValueAtTime(impact ? .46 : .25, at + .035);
-    gain.gain.exponentialRampToValueAtTime(.001, at + duration);
-    gain.connect(audioOutput);
-    const filter = audio.createBiquadFilter();
-    filter.type = impact ? 'lowpass' : 'bandpass';
-    filter.Q.value = .7;
-    filter.frequency.setValueAtTime(impact ? 260 : 450, at);
-    if (!impact) filter.frequency.exponentialRampToValueAtTime(1900, at + .55);
-    filter.frequency.exponentialRampToValueAtTime(impact ? 65 : 220, at + duration);
-    filter.connect(gain);
-    if (noise) {
-      const rush = audio.createBufferSource();
-      rush.buffer = noise;
-      rush.loop = true;
-      rush.connect(filter);
-      rush.start(at);
-      rush.stop(at + duration);
-      rush.onended = () => { rush.disconnect(); filter.disconnect(); gain.disconnect(); };
-      ejectionSounds.push(rush);
+  function stopPushSounds() {
+    for (const source of pushAudioSources.splice(0)) {
+      try { source.stop(); } catch { /* Already ended. */ }
+      source.disconnect();
     }
-    if (impact) {
-      const thud = audio.createOscillator();
-      thud.type = 'sine';
-      thud.frequency.setValueAtTime(100, at);
-      thud.frequency.exponentialRampToValueAtTime(32, at + duration);
-      thud.connect(gain);
-      thud.start(at);
-      thud.stop(at + duration);
-      thud.onended = () => thud.disconnect();
-      ejectionSounds.push(thud);
+  }
+
+  function pushPath(points) {
+    const curve = new T.CurvePath(); let from = points[0].clone();
+    for (let i = 1; i < points.length - 1; i++) {
+      const corner = points[i];
+      const radius = Math.min(.12, corner.distanceTo(points[i - 1]) / 3, corner.distanceTo(points[i + 1]) / 3);
+      if (radius < 1e-5) continue;
+      const a = corner.clone().lerp(points[i - 1], radius / corner.distanceTo(points[i - 1]));
+      const b = corner.clone().lerp(points[i + 1], radius / corner.distanceTo(points[i + 1]));
+      curve.add(new T.LineCurve3(from, a));
+      curve.add(new T.QuadraticBezierCurve3(a, corner, b)); from = b;
     }
+    curve.add(new T.LineCurve3(from, points[points.length - 1]));
+    return curve;
+  }
+
+  function pushPlayerBounds() {
+    playerAvatar.updateWorldMatrix(true, true);
+    return new T.Box3().setFromObject(playerWalker.model.visible ? playerWalker.model : playerActor.model);
+  }
+
+  function groundPushPlayer(lift = 0) {
+    playerAvatar.position.y = 0;
+    const bounds = pushPlayerBounds();
+    playerAvatar.position.y = .02 - bounds.min.y + lift;
   }
 
   function resetEjection() {
-    ejection = null;
-    stopEjectionSounds();
+    restorePushArms(); ejection = null; stopPushSounds();
+    playerAvatar.visible = false;
+    playerAvatar.position.set(0, 0, 0); playerAvatar.rotation.set(0, 0, 0);
+    playerActor.model.visible = true; playerWalker.model.visible = false;
+    for (const arm of playerWalker.arms) arm.root.visible = true;
     frontDoorHinge.rotation.y = 0;
-    camera.rotation.z = 0;
-    teacher.position.copy(teacherHome);
-    teacherFacing = Math.PI;
-    teacher.rotation.set(0, teacherFacing, 0);
-    teacherBoardOffset = 0;
+    camera.rotation.set(0, 0, 0);
+    teacher.position.copy(teacherHome); teacherFacing = Math.PI;
+    teacher.rotation.set(0, teacherFacing, 0); teacherBoardOffset = 0;
     posture.rotation.set(0, 0, 0);
     if (teacherModel) teacherModel.position.set(0, 0, 0);
     if (teacherMixer) teacherMixer.stopAllAction();
-    teacherAction = null;
-    chalkArm.rotation.set(0, 0, .13);
-    chalkArm.scale.y = 1;
-    warningPanel.hidden = true;
-    warning.intensity = spot.intensity = 0;
-    cone.visible = false;
-    flash = 0;
-    byId('flash').style.opacity = 0;
+    teacherAction = null; warningPanel.hidden = true;
+    warning.intensity = spot.intensity = 0; cone.visible = false;
+    flash = 0; byId('flash').style.opacity = 0;
+  }
+
+  function pushStaticSolids(door) {
+    const solids = walkBoxes.map(b => new T.Box3(
+      new T.Vector3(b.minX, 0, b.minZ), new T.Vector3(b.maxX, b.maxZ > 6 ? 4.4 : 1.4, b.maxZ)));
+    const add = (x0, y0, z0, x1, y1, z1) => solids.push(new T.Box3(new T.Vector3(x0,y0,z0), new T.Vector3(x1,y1,z1)));
+    const left = door.x - frontDoorSpec.width / 2, right = door.x + frontDoorSpec.width / 2;
+    add(-6.6, 0, door.z - .14, left, 4.4, door.z + .14);
+    add(right, 0, door.z - .14, 6.6, 4.4, door.z + .14);
+    add(left, frontDoorSpec.height - .08, door.z - .14, right, 4.4, door.z + .14);
+    add(-6.6, 0, door.z, -6.4, 4.4, 6.3); add(6.4, 0, door.z, 6.6, 4.4, 6.3);
+    add(3.82, 0, -12.4, 3.98, 4.4, door.z); add(6.42, 0, -12.4, 6.58, 4.4, door.z);
+    add(3.8, 0, -12.4, 6.6, 4.4, -12.22);
+    return solids;
   }
 
   function beginEjection() {
     if (ejection || state === STATE_EJECTED) return;
-    clearInput();
-    clearWaves();
-    teacherVisit = null;
-    drawerAction = null;
-    canvasState.travel = null;
-    lean = cover = 0;
-    rightHand.visible = leftHand.visible = false;
-    selectedSeat.deskBook.visible = true;
-    hud.hidden = menu.hidden = true;
-    setStage(STATE_EJECTED);
-    warningPanel.hidden = true;
-    warning.intensity = spot.intensity = 0;
-    cone.visible = false;
-    teacherBoardOffset = 0;
-    if (teacherModel) teacherModel.position.set(0, 0, 0);
-    const seated = camera.position.clone();
+    clearInput(); clearWaves(); teacherVisit = drawerAction = null; canvasState.travel = null;
+    lean = cover = 0; rightHand.visible = leftHand.visible = false;
+    selectedSeat.deskBook.visible = true; hud.hidden = menu.hidden = true;
+    setStage(STATE_EJECTED); warningCaption.textContent = '到前门！给我出去罚站！';
+    warningPanel.hidden = false; flash = 1; warning.intensity = spot.intensity = 0; cone.visible = false;
+    if (teacherModel) {
+      const actual = teacherModel.getWorldPosition(new T.Vector3());
+      teacher.position.copy(teacher.parent.worldToLocal(actual)); teacherModel.position.set(0,0,0);
+    }
+    teacherBoardOffset = 0; posture.rotation.set(0,0,0);
+    playerAvatar.position.set(0,0,0); playerAvatar.rotation.set(0,0,0);
+    playerWalker.model.visible = true; playerActor.model.visible = false;
+    const studentSize = pushPlayerBounds().getSize(new T.Vector3());
+    teacher.updateWorldMatrix(true,true);
+    const teacherSize = new T.Box3().setFromObject(teacherModel || teacher).getSize(new T.Vector3());
+    const gap = Math.max(1.2, (teacherSize.x + studentSize.x) / 2 + .20,
+      (teacherSize.z + studentSize.z) / 2 + .20);
+    const desk = selectedSeat.deskGroup.position;
     const door = frontDoorway.getWorldPosition(new T.Vector3());
-    const front = new T.Vector3(seated.x, 0, selectedSeat.deskGroup.position.z - .56);
-    const close = new T.Vector3(seated.x, 0, seated.z - .62);
-    const lifted = seated.clone().add(new T.Vector3(0, .55, 0));
-    const landing = new T.Vector3(door.x, .22, door.z - 2.2);
-    ejection = { time: 0, stage: 'rush', teacherStart: teacher.position.clone(),
-      front, close, seated, lifted, landing, door, initialView: camera.quaternion.clone(),
-      liftView: null, landed: false };
+    const aisle = selectedSeat.col === 0 ? -4.25 : selectedSeat.col === 2 ? 4.25 : deskSpacing / 2;
+    const seated = new T.Vector3(desk.x,0,desk.z+1.01);
+    const launch = new T.Vector3(door.x,0,door.z+.75);
+    const waiting = new T.Vector3(door.x,0,frontAisleZ+gap+.55);
+    const teacherStart = teacher.position.clone();
+    const approach = pushPath([teacherStart.clone().setY(0), new T.Vector3(teacherStart.x,0,frontAisleZ),
+      new T.Vector3(4.3,0,frontAisleZ), new T.Vector3(4.3,0,waiting.z), waiting]);
+    const route = pushPath([seated, new T.Vector3(aisle,0,seated.z), new T.Vector3(aisle,0,frontAisleZ),
+      new T.Vector3(door.x,0,frontAisleZ), launch]);
+    playerActor.model.visible = true; playerWalker.model.visible = false;
+    playerAvatar.position.copy(seated); playerAvatar.rotation.set(0,Math.PI,0,'YXZ');
+    playerAvatar.visible = true; groundPushPlayer();
+    const side = selectedSeat.col === 0 ? -1 : 1;
+    ejection = {time:0,stage:'reveal',gap,door,launch,waiting,teacherStart,route,approach,seated,
+      landing:new T.Vector3(door.x,0,door.z-1.85), solids:pushStaticSolids(door),
+      cinema:new T.Vector3(desk.x+side*1.9,2.7,Math.min(5.8,desk.z+2.9)),
+      cameraStart:camera.position.clone(),initialView:camera.quaternion.clone(),initialFov:viewFov,
+      playerYaw:Math.PI, previousTeacher:teacher.position.clone(), forcePose:false, released:false, landed:false};
     setFov();
   }
 
-  // X is centered well before the wall; Z and Y describe a smooth parabola.
-  // All three seats cross the whole wall thickness inside the clear door frame.
-  function ejectionFlight(visit, u, target) {
-    const align = smoothEjection(u / .55);
-    target.set(T.MathUtils.lerp(visit.lifted.x, visit.door.x, align),
-      T.MathUtils.lerp(visit.lifted.y, visit.landing.y, u) + 3.2 * u * (1 - u),
-      T.MathUtils.lerp(visit.lifted.z, visit.landing.z, u));
-    return target;
+  function facePushTeacher(angle, dt) {
+    teacherFacing += Math.atan2(Math.sin(angle-teacherFacing),Math.cos(angle-teacherFacing))*(1-Math.exp(-dt*18));
+    teacher.rotation.y = teacherFacing;
   }
 
-  function lookAtEjection(target, blend = 1, roll = 0) {
-    ejectionPose.position.copy(camera.position);
-    ejectionPose.lookAt(target);
-    camera.quaternion.slerp(ejectionPose.quaternion, blend);
-    camera.rotateZ(roll);
+  function clipPushBody(visit) {
+    // Static-only constraint: students never collide with or push the teacher.
+    for (let pass=0;pass<6;pass++) {
+      const bounds=pushPlayerBounds(); let corrected=false;
+      for (const solid of visit.solids) {
+        if (!bounds.intersectsBox(solid)) continue;
+        const moves=[ [solid.min.x-bounds.max.x-.006,'x'],[solid.max.x-bounds.min.x+.006,'x'],
+          [solid.min.z-bounds.max.z-.006,'z'],[solid.max.z-bounds.min.z+.006,'z'] ]
+          .sort((a,b)=>Math.abs(a[0])-Math.abs(b[0]));
+        playerAvatar.position[moves[0][1]]+=moves[0][0]; corrected=true; break;
+      }
+      if (!corrected) break;
+    }
+  }
+
+  function movePushStudent(visit, desired, lift=0) {
+    const from=playerAvatar.position.clone();
+    const steps=Math.max(1,Math.ceil(Math.hypot(desired.x-from.x,desired.z-from.z)/.07));
+    const increment=new T.Vector3((desired.x-from.x)/steps,0,(desired.z-from.z)/steps);
+    for(let i=1;i<=steps;i++) {
+      playerAvatar.position.add(increment);
+      groundPushPlayer(lift); clipPushBody(visit);
+    }
+  }
+
+  function keepPushSeparation(visit) {
+    const playerBox=pushPlayerBounds();
+    for(let i=0;i<10;i++) {
+      teacher.updateWorldMatrix(true,true);
+      const teacherBox=new T.Box3().setFromObject(teacherModel || teacher);
+      const delta=teacher.position.clone().sub(playerAvatar.position).setY(0);
+      const distance=delta.length();
+      if(distance>=visit.gap && !teacherBox.intersectsBox(playerBox)) break;
+      // Reposition only the cinematic teacher anchor; no reciprocal impulses.
+      // The launch zone is clear behind the student, so this cannot push them into a wall.
+      if(visit.time>=EJECTION_TIMING.wind) delta.set(0,0,1);
+      else if(distance<1e-6) delta.set(0,0,1);
+      else delta.normalize();
+      teacher.position.addScaledVector(delta, Math.max(.06,visit.gap-distance+.015));
+    }
+    teacher.position.x=T.MathUtils.clamp(teacher.position.x,-5.9,5.9);
+    teacher.position.z=T.MathUtils.clamp(teacher.position.z,visit.door.z+.65,5.75);
+  }
+
+  function lookAtEjection(target, blend=1) {
+    ejectionPose.position.copy(camera.position);ejectionPose.lookAt(target);
+    camera.quaternion.slerp(ejectionPose.quaternion,blend);
   }
 
   function updateEjection(dt) {
-    const visit = ejection;
-    if (!visit) return;
-    const previous = visit.time;
-    visit.time = Math.min(3.6, previous + dt);
-    const t = visit.time;
-    posture.rotation.z = 0;
-    if (t < 1.2) {
-      teacher.position.lerpVectors(visit.teacherStart, visit.front, smoothEjection(t / 1.2));
-      teacher.position.y = teacherHome.y * (1 - T.MathUtils.smoothstep(teacher.position.z, -6.01, -5.76));
-      camera.position.copy(visit.seated);
-    } else if (t < 1.8) {
-      if (visit.stage === 'rush') {
-        visit.stage = 'lift';
-        flash = 1;
-        warningCaption.textContent = '给我出去罚站！';
-        warningPanel.hidden = false;
+    const v=ejection;if(!v)return;
+    v.time=Math.min(EJECTION_TIMING.end,v.time+dt);
+    const t=v.time,Tm=EJECTION_TIMING;
+    v.previousTeacher.copy(teacher.position);
+    posture.rotation.set(0,0,0);
+    if(t<Tm.reveal) {
+      v.stage='reveal'; teacher.position.copy(v.teacherStart);
+    } else if(t<Tm.ready) {
+      v.stage='stage';
+      const u=smoothEjection((t-Tm.reveal)/(Tm.ready-Tm.reveal));
+      teacher.position.copy(v.approach.getPoint(u));
+      const dir=v.approach.getTangent(u);facePushTeacher(Math.atan2(dir.x,dir.z),dt);
+      if(t>Tm.ready-.20) {playerActor.model.visible=false;playerWalker.model.visible=true;groundPushPlayer();}
+    } else if(t<Tm.wind) {
+      v.stage='position';playerActor.model.visible=false;playerWalker.model.visible=true;
+      frontDoorHinge.rotation.y=Math.PI/2*smoothEjection((t-Tm.ready)/.25);
+      const u=T.MathUtils.clamp((t-Tm.ready)/(Tm.wind-Tm.ready),0,1);
+      const desired=v.route.getPoint(u),dir=v.route.getTangent(u);
+      const facing=Math.atan2(dir.x,dir.z);
+      v.playerYaw+=Math.atan2(Math.sin(facing-v.playerYaw),Math.cos(facing-v.playerYaw))*(1-Math.exp(-dt*20));
+      playerAvatar.rotation.set(.12,v.playerYaw,Math.sin(t*18)*.018,'YXZ');
+      movePushStudent(v,desired);
+      teacher.position.copy(v.waiting);
+      if(Math.abs(playerAvatar.position.x-v.door.x)<.4 && playerAvatar.position.z<=frontAisleZ) {
+        teacher.position.z=Math.max(v.launch.z+v.gap+.25,playerAvatar.position.z+v.gap+.25);
       }
-      const lift = smoothEjection((t - 1.2) / .6);
-      teacher.position.lerpVectors(visit.front, visit.close, lift);
-      camera.position.lerpVectors(visit.seated, visit.lifted, lift);
-      const shake = Math.sin(Math.PI * (t - 1.2) / .6) * .018;
-      camera.position.x += Math.sin(t * 89) * shake;
-      camera.position.y += Math.sin(t * 113) * shake;
-      frontDoorHinge.rotation.y = Math.PI / 2 * smoothEjection((t - 1.2) / .20);
+      facePushTeacher(Math.PI,dt);warningPanel.hidden=true;
+    } else if(t<Tm.launch) {
+      v.stage=t<Tm.push?'windup':'push';
+      if(!v.forcePose){v.forcePose=true;teacherAction=null;}
+      const wind=smoothEjection((t-Tm.wind)/(Tm.push-Tm.wind));
+      const thrust=smoothEjection((t-Tm.push)/(Tm.launch-Tm.push));
+      teacher.position.set(v.door.x,0,v.launch.z+v.gap+.25-.16*thrust);
+      teacherFacing=Math.PI;teacher.rotation.y=Math.PI;
+      // Authored pointing/arm gesture plus a whole-body backward brace and forward drive.
+      // Using the posture node avoids twisting the imported arm bone axes.
+      posture.rotation.x=-.12*wind+.38*thrust;
+      playerAvatar.rotation.set(.12+.30*thrust,Math.PI,Math.sin(t*31)*.025*thrust,'YXZ');
+      movePushStudent(v,v.launch);
+      if(t>=Tm.push&&!v.released){v.released=true;flash=.6;pushSound();}
+    } else if(t<Tm.land) {
+      v.stage='flight';
+      const u=T.MathUtils.clamp((t-Tm.launch)/(Tm.land-Tm.launch),0,1);
+      const forward=smoothEjection(u);
+      const desired=v.launch.clone().lerp(v.landing,forward);
+      const tilt=.42+.70*forward;
+      playerAvatar.rotation.set(tilt,Math.PI,Math.sin(u*Math.PI*2)*.065,'YXZ');
+      movePushStudent(v,desired,.46*4*u*(1-u));
+      teacher.position.set(v.door.x,0,v.launch.z+v.gap+.09);
+      teacherFacing=Math.PI;teacher.rotation.y=Math.PI;
+      posture.rotation.x=.26*(1-smoothEjection(u/.45));
     } else {
-      if (visit.stage !== 'throw' && visit.stage !== 'land') {
-        visit.stage = 'throw';
-        visit.liftView = camera.quaternion.clone();
-        frontDoorHinge.rotation.y = Math.PI / 2;
-        warningPanel.hidden = true;
-        ejectionSound();
-      }
-      if (t < 3) {
-        const u = smoothEjection((t - 1.8) / 1.2);
-        ejectionFlight(visit, u, camera.position);
-        const ahead = ejectionFlight(visit, Math.min(1, u + .025), new T.Vector3());
-        if (u > .98) ahead.set(visit.door.x, .8, visit.door.z);
-        ejectionPose.position.copy(camera.position);
-        ejectionPose.lookAt(ahead);
-        // Ease out of the face lock while rolling around the viewing axis.
-        camera.quaternion.copy(visit.liftView).slerp(ejectionPose.quaternion, smoothEjection(u / .22));
-        camera.rotateZ(Math.sin(u * Math.PI) * 1.0 + .28 * u);
-      } else {
-        if (!visit.landed) {
-          visit.landed = true;
-          visit.stage = 'land';
-          flash = .65;
-          ejectionSound(true);
+      v.stage='land';
+      if(!v.landed){v.landed=true;flash=.35;pushSound(true);}
+      playerAvatar.rotation.set(1.12,Math.PI,.08,'YXZ');
+      movePushStudent(v,v.landing);
+      teacher.position.set(v.door.x,0,v.launch.z+v.gap+.25);
+      teacherFacing=Math.PI;teacher.rotation.y=Math.PI;
+    }
+    teacher.position.y=Math.abs(teacher.position.x)<4.35&&teacher.position.z>-7.83
+      ?teacherHome.y*(1-T.MathUtils.smoothstep(teacher.position.z,-6.01,-5.76)):0;
+  }
+
+  function updatePushCamera(v,dt) {
+    const t=v.time,Tm=EJECTION_TIMING;
+    const frame=teacher.position.clone().lerp(playerAvatar.position,.6);frame.y=1.1;
+    if(t<Tm.reveal) {
+      const u=smoothEjection(t/Tm.reveal);
+      camera.position.lerpVectors(v.cameraStart,v.cinema,u);
+      ejectionPose.position.copy(camera.position);ejectionPose.lookAt(frame);
+      camera.quaternion.copy(v.initialView).slerp(ejectionPose.quaternion,u);
+      viewFov=T.MathUtils.lerp(v.initialFov,72,u);setFov();
+    } else if(t<Tm.ready) {
+      camera.position.copy(v.cinema);lookAtEjection(frame,1-Math.exp(-dt*12));
+    } else {
+      const follow=playerAvatar.position;
+      const doorBlend=1-smoothEjection((follow.z-v.door.z-1.4)/1.5);
+      const desired=new T.Vector3(T.MathUtils.clamp(follow.x+(v.seated.x<0?-2.1:2.1),-5.9,5.9),
+        2.75,T.MathUtils.clamp(follow.z+2.5,-7.5,5.8));
+      desired.lerp(new T.Vector3(v.door.x,2.4,v.door.z+2.7),doorBlend);
+      if(t>=Tm.wind) {
+        desired.set(v.door.x-1.15,2.5,v.door.z+2.9);
+        if(t>=Tm.launch) {
+          // Pass beside the teacher first, then center BEFORE entering the wall.
+          // A straight camera move would run into the teacher's head and hide the throw.
+          const age=t-Tm.launch;
+          if(age<.16) {
+            const u=smoothEjection(age/.16);
+            desired.set(v.door.x-1.15,T.MathUtils.lerp(2.5,2.3,u),T.MathUtils.lerp(v.door.z+2.9,v.door.z+1.1,u));
+          } else if(age<.30) {
+            const u=smoothEjection((age-.16)/.14);
+            desired.set(T.MathUtils.lerp(v.door.x-1.15,v.door.x,u),T.MathUtils.lerp(2.3,2.2,u),T.MathUtils.lerp(v.door.z+1.1,v.door.z+.65,u));
+          } else {
+            const u=smoothEjection((age-.30)/(Tm.end-Tm.launch-.30));
+            desired.set(v.door.x,T.MathUtils.lerp(2.2,2.0,u),T.MathUtils.lerp(v.door.z+.65,v.door.z-.65,u));
+          }
+          frame.copy(playerAvatar.position);frame.y+=.65;
         }
-        const age = t - 3;
-        const shake = .065 * Math.exp(-age * 11) * Math.min(1, age / .025);
-        camera.position.copy(visit.landing);
-        camera.position.x += Math.sin(age * 103) * shake;
-        camera.position.y += Math.abs(Math.sin(age * 127)) * shake;
-        const back = new T.Vector3(visit.door.x, 1.15, visit.door.z);
-        lookAtEjection(back, 1, .28 + Math.sin(age * 91) * shake);
       }
-    }
-    if (t < 1.8) {
-      teacherFacing = Math.atan2(camera.position.x - teacher.position.x, camera.position.z - teacher.position.z);
-      teacher.rotation.y = teacherFacing;
-      const face = new T.Vector3(teacher.position.x, teacher.position.y + teacherModelHeight * .90, teacher.position.z);
-      lookAtEjection(face, 1 - Math.exp(-dt * 12));
-    }
-    if (teacherModel) animateTeacher(t < 1.2 ? 'walk' : 'talk', dt, t < 1.2 ? 1.8 : 1);
-    else chalkArm.rotation.x = t < 1.2 ? Math.sin(t * 21) * .65 : -.8;
-    if (t >= 3.6) {
-      ejection = null;
-      stopEjectionSounds();
-      endRound();
+      camera.position.lerp(desired,1-Math.exp(-dt*14));
+      if(Math.abs(camera.position.z-v.door.z)<.45)camera.position.x=v.door.x;
+      lookAtEjection(frame,1-Math.exp(-dt*18));
     }
   }
 
@@ -3509,7 +3692,16 @@ Z2xURgIAAACUXz4AwHEBAEpTT057ImFzc2V0Ijp7ImdlbmVyYXRvciI6Iktocm9ub3MgZ2xURiBCbGVu
   }
 
   function updateTeacher(dt) {
-    if (state === STATE_EJECTED) return;
+    if (state === STATE_EJECTED) {
+      const visit=ejection;if(!visit)return;
+      const walking=visit.stage==='stage'||(visit.stage==='position'&&teacher.position.distanceToSquared(visit.previousTeacher)>.00001);
+      if(teacherModel)animateTeacher(walking?'walk':'talk',dt,walking?1.0:1.15);
+      applyPushArms(visit);
+      keepPushSeparation(visit);
+      updatePushCamera(visit,dt);
+      if(visit.time>=EJECTION_TIMING.end){restorePushArms();ejection=null;stopPushSounds();endRound();}
+      return;
+    }
     if (teacherVisit) {
       warning.intensity = 0;
       cone.visible = false;
@@ -3803,7 +3995,7 @@ Z2xURgIAAACUXz4AwHEBAEpTT057ImFzc2V0Ijp7ImdlbmVyYXRvciI6Iktocm9ub3MgZ2xURiBCbGVu
   }
   scene.traverse(object => { if (object.isMesh && !object.userData.decorativeBackdrop) pickSurfaces.push(object); });
   rightHand.visible = leftHand.visible = false;
-  // Start every unique external snack request once; gameplay never waits for it.
+  // Preload each external snack template once; gameplay never waits for it.
   const snackPreload = Promise.all([...new Set(foods.flatMap(food => Object.values(food.modelPaths)))].map(preloadSnack));
   loadTeacherModel();
   void loadStudentModels();
