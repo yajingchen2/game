@@ -1,0 +1,33 @@
+/* Two uneven passes keep the white highlight visible without drawing a frame. */
+body[data-page] :is(nav,header,dialog,.destination,#menu) .menu-option::before {
+  inset:11% max(1%,calc((100% - 12em) / 2)) 9%;
+  background:
+    linear-gradient(174deg, transparent 32%, rgb(255 255 255 / .24) 39%, transparent 66%),
+    radial-gradient(ellipse at 47% 51%, rgb(255 255 255 / .58) 0 24%, rgb(255 255 255 / .37) 51%, rgb(255 255 255 / .08) 77%, transparent 90%);
+}
+body[data-page] :is(nav,header,dialog,.destination,#menu) .menu-option:is(:active,.menu-touch-highlight)::before {
+  opacity:1;
+  transform:none;
+  filter:brightness(1.12);
+}
+body[data-page] :is(nav,header,dialog,.destination,#menu) .menu-option[aria-disabled=true]::before,
+body[data-page] :is(nav,header,dialog,.destination,#menu) .menu-option:disabled::before {opacity:0}
+@media (hover:none) {
+  body[data-page] :is(nav,header,dialog,.destination,#menu) .menu-option:hover:not(:active,:focus-visible,.menu-touch-highlight)::before {opacity:0}
+}
+
+:is(#touchDestinations a,dialog button:not(.menu-option),#pauseButton,#skipIntro,#introContinue,#storyPlayback,#board,#lockerExit,#skipBoarding,
+  .page :is(.back,.nav,.tab,.confirm,.retry)):not(:disabled):not([aria-disabled=true]):is(:focus-visible,:active,.menu-touch-highlight) {
+  background-image:radial-gradient(ellipse at 48% 52%, rgb(255 255 255 / .49), rgb(255 255 255 / .24) 48%, transparent 76%);
+}
+@media (hover:hover) {
+  :is(#touchDestinations a,dialog button:not(.menu-option),#pauseButton,#skipIntro,#introContinue,#storyPlayback,#board,#lockerExit,#skipBoarding,
+    .page :is(.back,.nav,.tab,.confirm,.retry)):not(:disabled):not([aria-disabled=true]):hover {
+    background-image:radial-gradient(ellipse at 48% 52%, rgb(255 255 255 / .49), rgb(255 255 255 / .24) 48%, transparent 76%);
+  }
+}
+body[data-page=map] .scene-label:is(:hover,:focus-visible,.menu-touch-highlight) .pin rect {
+  stroke:var(--text);
+  stroke-width:2.5;
+}
+body[data-page=map] #outline feFlood {flood-opacity:.82}

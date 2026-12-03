@@ -63,6 +63,8 @@ const panels = [...stage.querySelectorAll('.device')].map(panel => ({
   dimensions:panel.querySelector('.dimensions')
 }));
 const sizes = {desktop:[1440,900],phone:[844,390],tablet:[1180,820]};
+// A dashboard reload should load the current scene HTML while preserving asset caching.
+const previewRevision = Date.now().toString(36);
 let mode = 'compare';
 let hold = 'landscape';
 let page = header.querySelector('[data-page][aria-pressed=true]').dataset.page;
@@ -91,7 +93,10 @@ function showPanels(reload = false) {
     if (panel.hidden) {
       game.removeAttribute('src');
     } else if (reload || !game.hasAttribute('src')) {
-      game.src = './' + page + '.html' + (device === 'desktop' ? '' : '?devicePreview=1');
+      const url = new URL('./' + page + '.html', location.href);
+      if (device !== 'desktop') url.searchParams.set('devicePreview', '1');
+      url.searchParams.set('previewRevision', previewRevision);
+      game.src = url.href;
     }
   }
 }

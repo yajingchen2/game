@@ -1,0 +1,59 @@
+/* Each scene measures its logical game viewport, including rotated touch layouts. */
+body[data-page] #menu:not([data-result]) > section {min-width:0}
+body[data-page] #menu:not([data-result]) #title {
+  margin:0 0 clamp(6px,1.25cqh,13px);
+  font-size:clamp(29px,min(5.5cqw,9cqh),78px);line-height:1.13;
+  text-wrap:balance;
+}
+body[data-page] #menu:not([data-result]) :is(.school-subtitle,.eyebrow) {
+  display:block;margin:0 0 clamp(5px,1.1cqh,12px);
+  font-size:clamp(16px,min(2.4cqw,4.4cqh),27px);line-height:1.25;
+}
+body[data-page] #menu:not([data-result]) #summary {
+  margin:0 0 0 auto;font-size:clamp(16px,min(1.65cqw,4.1cqh),21px);line-height:1.48;
+  text-wrap:pretty;
+}
+body[data-page] #menu:not([data-result]) .menu-links {
+  gap:clamp(4px,.8cqh,10px);margin:clamp(8px,1.6cqh,17px) 0 0 auto;
+}
+body[data-page] #menu:not([data-result]) .menu-links .menu-option {
+  display:flex;width:100%;margin:0;min-height:44px;text-align:center;
+  padding:5px 8px;font-size:clamp(16px,min(1.9cqw,4.6cqh),22px);line-height:1.25;
+}
+body[data-page=subway] #menu:not([data-result]) .tags {margin:clamp(6px,1.2cqh,14px) 0 0;gap:4px 10px}
+body[data-page=subway] #menu:not([data-result]) .tags span {
+  font-size:clamp(13px,min(1.55cqw,3.6cqh),17px);line-height:1.25;
+}
+html[data-touch] body[data-page=subway]:has(#menu:not([hidden])) #top #mapReturn {display:none}
+
+body[data-page] dialog.scene-character-picker {
+  position:fixed;inset:0;margin:0;border:0;border-radius:0;
+  width:100vw;height:100vh;height:100dvh;max-width:none;max-height:none;
+  box-sizing:border-box;overflow:hidden;background:#649ed0;box-shadow:none;
+  padding:var(--safe-top,0px) var(--safe-right,0px) var(--safe-bottom,0px) var(--safe-left,0px);
+}
+dialog.scene-character-picker iframe {display:block;width:100%;height:100%;border:0}
+html[data-rotated] body[data-page] dialog.scene-character-picker {
+  inset:50% auto auto 50%;width:var(--game-width);height:var(--game-height);
+  transform:translate(-50%,-50%) rotate(90deg);
+}
+@container (max-height:560px) {
+  body[data-page] #menu:not([data-result]) {
+    padding:calc(var(--safe-top,0px) + 58px) calc(var(--safe-right,0px) + 14px)
+      calc(var(--safe-bottom,0px) + 8px) calc(var(--safe-left,0px) + 14px);
+    margin:0;align-items:safe center;overflow:auto;
+  }
+  body[data-page] #menu:not([data-result]) > section {
+    width:min(100%,clamp(258px,47cqw,450px));max-width:100%;padding:0;margin-block:0;
+  }
+  body[data-page] #menu:not([data-result]) .menu-links {
+    display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%;gap:4px;
+  }
+  body[data-page] #menu:not([data-result]) .menu-links .menu-option {overflow-wrap:anywhere}
+  body[data-page=subway] #menu:not([data-result]) #title br {display:none}
+  body[data-page=subway] #menu:not([data-result]) #summary br {display:none}
+}
+@container (max-height:360px) {
+  body[data-page=subway] #menu:not([data-result]) .tags {display:none}
+  body[data-page] #menu:not([data-result]) > section > a:last-child {margin-top:6px !important}
+}

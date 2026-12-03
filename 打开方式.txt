@@ -1,1 +1,4 @@
-完整解压后，用浏览器打开 start.html。电脑上也可打开 device-preview.html 查看三端布局。请保留 assets 文件夹及其中的字体和脚本。
+在线预览请打开 GitHub Pages 的游戏首页。发布时请保留 assets 文件夹及其中的 models、字体和脚本。
+本地预览请在项目目录启动网页服务器，例如运行 python3 -m http.server --bind 127.0.0.1 8000。
+在浏览器打开 http://127.0.0.1:8000/ 开始游戏，或打开 http://127.0.0.1:8000/device-preview.html 查看三端布局。
+部分浏览器会限制 file:// 页面读取独立模型文件，请通过上面的本地网址预览。

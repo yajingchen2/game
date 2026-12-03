@@ -172,7 +172,7 @@ addEventListener('message', event => {
  else if(phase==='resourceError') GameLoad.resourceError(detail);
  else if(phase==='initError') GameLoad.initError(detail);
 });
-const innerPage = './' + page + '.html?layout=wide' + (options.get('devicePreview') === '1' ? '&devicePreview=1' : '');
+const innerPage = './' + page + '.html?layout=wide&menuFeedback=2' + (page === 'start' ? '&storyVersion=2' : '') + (options.get('devicePreview') === '1' ? '&devicePreview=1' : '');
 game.addEventListener('load', () => {
  if (location.protocol === 'file:') return;
  // The first load can still be about:blank. Only diagnose a failed destination.
