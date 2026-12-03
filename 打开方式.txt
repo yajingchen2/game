@@ -1,0 +1,1 @@
+完整解压后，用浏览器打开 start.html。电脑上也可打开 device-preview.html 查看三端布局。请保留 assets 文件夹及其中的字体和脚本。

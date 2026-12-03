@@ -1,0 +1,5 @@
+新增 character-select.html：四个学生 GLB 内嵌，支持直接双击（需保留 assets）。
+入口：classroom.html 教室菜单的“选择角色”。支持方向键、左右滑动、滚轮、角色按钮切换。
+确认保存 littleBreakCharacter（1–4），并更新教室菜单中的角色名及 body 的 data-character。
+当前游戏是第一人称，本次选择保存角色身份；未增加第三人称身体，也未改变 NPC 或技能数值。
+验证：JavaScript 语法、切换及滑动逻辑、模型字节一致性、本地依赖检查通过。受内置浏览器本地文件访问限制，未完成实际 WebGL 画面验收。

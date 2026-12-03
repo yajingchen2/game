@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>游戏 · 电脑、手机和平板预览</title>
+<style>
+:root {color-scheme:dark;font:16px/1.5 system-ui,sans-serif;background:#14283a;color:#f6fbff}
+* {box-sizing:border-box}
+body {margin:0;min-height:100dvh}
+header {display:flex;align-items:center;flex-wrap:wrap;gap:12px 24px;padding:16px clamp(16px,4vw,56px);border-bottom:1px solid #ffffff26}
+h1 {font-size:20px;margin:0}
+fieldset {display:flex;gap:6px;border:0;padding:0;margin:0}
+button {border:1px solid #ffffff38;background:#213e55;border-radius:9px;padding:8px 14px;font:inherit;color:inherit;cursor:pointer}
+button[aria-pressed=true] {background:#d5ecff;color:#18344a;border-color:#d5ecff}
+button:focus-visible {outline:2px solid white;outline-offset:3px}
+p {margin:0;color:#c7dfef;font-size:13px}
+main {display:grid;grid-template-columns:minmax(0,1fr);align-items:start;gap:20px;padding:clamp(12px,2vw,24px)}
+main[data-mode=compare] {grid-template-columns:repeat(2,minmax(0,1fr))}
+main[data-mode=compare] [data-panel=desktop] {grid-column:1/-1}
+@media (min-width:1000px) {
+  main[data-mode=compare] {grid-template-columns:minmax(0,1.6fr) repeat(2,minmax(0,1fr))}
+  main[data-mode=compare] [data-panel=desktop] {grid-column:auto}
+}
+.device {min-width:0}
+.device[hidden] {display:none}
+.device-heading {display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 10px;margin:0 0 10px}
+.device-heading h2 {margin:0;font-size:16px}
+.frame {position:relative;overflow:hidden;border-radius:15px;box-shadow:0 12px 45px #050e1a80,0 0 0 1px #b2d9ff59;background:#162a3b}
+iframe {position:absolute;inset:0;display:block;border:0;transform-origin:top left;background:#162a3b}
+</style>
+</head>
+<body>
+<header>
+  <h1>游戏设备预览</h1>
+  <fieldset aria-label="页面"><button type="button" data-page="start" aria-pressed="false">开始页</button><button type="button" data-page="map" aria-pressed="false">地图</button><button type="button" data-page="classroom" aria-pressed="true">教室</button><button type="button" data-page="subway" aria-pressed="false">地铁</button></fieldset>
+  <fieldset aria-label="设备"><button type="button" data-device="compare" aria-pressed="true">三端对照</button><button type="button" data-device="desktop" aria-pressed="false">电脑网页</button><button type="button" data-device="phone" aria-pressed="false">手机</button><button type="button" data-device="tablet" aria-pressed="false">平板</button></fieldset>
+  <fieldset aria-label="持屏方向"><button type="button" data-hold="landscape" aria-pressed="true">横持</button><button type="button" data-hold="portrait" aria-pressed="false">竖持</button></fieldset>
+  <p>切换场景会同步更新三端。手机和平板预览可用鼠标模拟单指轻点和拖动。</p>
+</header>
+<main data-mode="compare">
+  <section class="device" data-panel="desktop" aria-labelledby="desktop-label">
+    <div class="device-heading"><h2 id="desktop-label">电脑网页</h2><p class="dimensions"></p></div>
+    <div class="frame"><iframe title="电脑网页预览"></iframe></div>
+  </section>
+  <section class="device" data-panel="phone" aria-labelledby="phone-label">
+    <div class="device-heading"><h2 id="phone-label">手机</h2><p class="dimensions"></p></div>
+    <div class="frame"><iframe title="手机预览"></iframe></div>
+  </section>
+  <section class="device" data-panel="tablet" aria-labelledby="tablet-label">
+    <div class="device-heading"><h2 id="tablet-label">平板</h2><p class="dimensions"></p></div>
+    <div class="frame"><iframe title="平板预览"></iframe></div>
+  </section>
+</main>
+<script>
+const header = document.querySelector('header');
+const stage = document.querySelector('main');
+const panels = [...stage.querySelectorAll('.device')].map(panel => ({
+  panel,
+  device:panel.dataset.panel,
+  frame:panel.querySelector('.frame'),
+  game:panel.querySelector('iframe'),
+  dimensions:panel.querySelector('.dimensions')
+}));
+const sizes = {desktop:[1440,900],phone:[844,390],tablet:[1180,820]};
+let mode = 'compare';
+let hold = 'landscape';
+let page = header.querySelector('[data-page][aria-pressed=true]').dataset.page;
+
+function fit() {
+  const room = Math.max(220,window.innerHeight - header.offsetHeight - 90);
+  for (const {panel,device,frame,game,dimensions} of panels) {
+    if (panel.hidden) continue;
+    const [long,short] = sizes[device];
+    const [width,height] = device === 'desktop' || hold === 'landscape' ? [long,short] : [short,long];
+    const scale = Math.min(1,panel.clientWidth / width,room / height);
+    frame.style.width = width * scale + 'px';
+    frame.style.height = height * scale + 'px';
+    game.style.width = width + 'px';
+    game.style.height = height + 'px';
+    game.style.transform = `scale(${scale})`;
+    dimensions.textContent = `${width} × ${height} · ${Math.round(scale * 100)}% 显示比例`;
+  }
+}
+
+function showPanels(reload = false) {
+  stage.dataset.mode = mode;
+  for (const {panel,device} of panels) panel.hidden = mode !== 'compare' && mode !== device;
+  fit();
+  for (const {panel,device,game} of panels) {
+    if (panel.hidden) {
+      game.removeAttribute('src');
+    } else if (reload || !game.hasAttribute('src')) {
+      game.src = './' + page + '.html' + (device === 'desktop' ? '' : '?devicePreview=1');
+    }
+  }
+}
+
+header.addEventListener('click', event => {
+  const button = event.target.closest('button');
+  if (!button) return;
+  for (const option of button.parentElement.querySelectorAll('button')) {
+    option.setAttribute('aria-pressed',String(option === button));
+  }
+  if (button.dataset.page) {
+    page = button.dataset.page;
+    showPanels(true);
+  } else if (button.dataset.device) {
+    mode = button.dataset.device;
+    showPanels();
+  } else if (button.dataset.hold) {
+    hold = button.dataset.hold;
+    fit();
+  }
+});
+addEventListener('resize',fit);
+showPanels();
+</script>
+</body>
+</html>

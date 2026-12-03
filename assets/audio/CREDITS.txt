@@ -1,0 +1,17 @@
+音频鸣谢与授权
+
+Sneaky Snitch — Kevin MacLeod (incompetech.com)
+https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100772
+Carefree — Kevin MacLeod (incompetech.com)
+https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1400037
+Heartbreaking — Kevin MacLeod (incompetech.com)
+https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100208
+上述三首作品：Licensed under Creative Commons: By Attribution 4.0 License
+https://creativecommons.org/licenses/by/4.0/
+游戏使用修改：MP3 转码、播放响度调整、淡入淡出、循环播放与游戏画面同步。原作者不为本游戏背书。
+
+Heart Beat Synthetic With Loop.wav — afleetingspeck
+https://freesound.org/people/afleetingspeck/sounds/248147/
+CC0 1.0 Universal
+https://creativecommons.org/publicdomain/zero/1.0/
+使用 Freesound 官方高质量 MP3 试听版本的前 0–4 秒；转为单声道 44.1kHz PCM WAV，首尾各 12ms 微淡化；游戏内循环、调音量及变速。第 4 秒以后的素材未收入游戏。

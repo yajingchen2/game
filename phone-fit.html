@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="zh-CN" data-loading-page="手机适配界面">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+.game-load-panel {
+  position:fixed; inset:0; z-index:2147483647; display:grid; place-items:center;
+  padding:16px; box-sizing:border-box; background:#2d5273; color:#fff;
+  font:16px/1.5 system-ui,sans-serif; text-align:center; overflow:auto;
+}
+.game-load-panel[hidden], .game-load-actions[hidden] {display:none!important}
+.game-load-panel section {width:min(100%,360px); margin:auto}
+.game-load-panel h2 {font:700 21px/1.35 system-ui,sans-serif; margin:0 0 8px}
+.game-load-panel p {margin:0 0 14px}
+.game-load-actions {display:flex; flex-wrap:wrap; justify-content:center; gap:8px}
+.game-load-actions :is(button,a) {
+  box-sizing:border-box; display:inline-grid; place-items:center; min-height:44px;
+  padding:6px 13px; border:1px solid #ffffff99; border-radius:9px; background:#233d56;
+  color:#fff; font:inherit; text-decoration:none; cursor:pointer;
+}
+.game-load-actions :is(button,a):focus-visible {outline:2px solid #fff; outline-offset:3px}
+.game-load-panel.is-ready {opacity:0; pointer-events:none; transition:opacity .24s ease-out}
+@media(prefers-reduced-motion:reduce){.game-load-panel.is-ready{transition:none}}
+</style>
+<script>
+(() => {
+  const root = document.documentElement;
+  const params = new URLSearchParams(location.search);
+  const page = params.get('page') === 'map' ? '场景地图' : '开始页';
+  const preview = false;
+  const wrapped = false;
+  const home = './start.html' + (params.get('devicePreview') === '1' ? '?devicePreview=1' : '');
+  let phase = 'download', detail = '', panel, heading, message, actions, timer, removal;
+
+  function update() {
+    if (!panel || phase === 'ready') return;
+    const timedOut = phase === 'slow';
+    const failed = phase === 'resourceError' || phase === 'initError';
+    panel.dataset.loadState = phase;
+    panel.classList.remove('is-ready');
+    panel.hidden = false;
+    heading.textContent = {
+      download:'正在加载' + page + '资源',
+      initialize:'正在初始化' + page,
+      slow:'加载时间较长',
+      resourceError:'资源加载失败',
+      initError:'游戏初始化失败'
+    }[phase];
+    message.textContent = detail || (timedOut ? '可以继续等待，也可以重试或返回开始页。'
+      : phase === 'initialize' ? '正在准备画面。' : '正在读取或下载游戏文件。');
+    actions.hidden = !(timedOut || failed);
+  }
+
+  function mount() {
+    if (panel || !document.body || preview || wrapped || phase === 'ready') return;
+    panel = document.createElement('div');
+    panel.className = 'game-load-panel';
+    panel.innerHTML = '<section aria-label="游戏加载"><div role="status" aria-live="polite"><h2></h2><p></p></div><div class="game-load-actions" hidden><button type="button">重试</button><a>返回开始页</a></div></section>';
+    heading = panel.querySelector('h2');
+    message = panel.querySelector('p');
+    actions = panel.querySelector('.game-load-actions');
+    actions.querySelector('a').href = home;
+    actions.querySelector('button').addEventListener('click', event => {
+      event.currentTarget.disabled = true;
+      location.reload();
+    });
+    document.body.prepend(panel);
+    update();
+  }
+  const observer = new MutationObserver(() => {
+    if (!document.body) return;
+    observer.disconnect();
+    mount();
+  });
+  if (document.body) mount();
+  else observer.observe(root, {childList:true});
+
+  function change(next, text = '') {
+    const failed = next === 'resourceError' || next === 'initError';
+    if (phase.endsWith('Error') || (phase === 'ready' && !failed)) return;
+    if (phase === 'slow' && next === 'initialize') return;
+    phase = next;
+    detail = text;
+    if (failed) {
+      clearTimeout(timer);
+      clearTimeout(removal);
+      mount();
+    }
+    update();
+    if (wrapped) parent.postMessage({type:'eating-load',phase,detail}, '*');
+  }
+  timer = setTimeout(() => change('slow'), 9000);
+  window.GameLoad = {
+    get failed() {return phase.endsWith('Error');},
+    afterPaint(callback) {requestAnimationFrame(() => requestAnimationFrame(callback));},
+    frame(callback) {
+      return now => {
+        if (GameLoad.failed) return;
+        try {callback(now);} catch (error) {
+          console.error(error);
+          GameLoad.initError('游戏画面未能继续渲染，请重试。');
+        }
+      };
+    },
+    watchCanvas(canvas) {
+      canvas.addEventListener('webglcontextlost', () => GameLoad.initError('浏览器中断了 3D 画面，请重试。'), {once:true});
+    },
+    initializing(text) {change('initialize', text);},
+    resourceError(text) {change('resourceError', text);},
+    initError(text = '无法准备游戏画面，请重试。') {change('initError', text);},
+    ready() {
+      if (phase.endsWith('Error') || phase === 'ready') return;
+      clearTimeout(timer);
+      observer.disconnect();
+      phase = 'ready';
+      if (panel) {
+        panel.dataset.loadState = phase;
+        panel.classList.add('is-ready');
+        removal = setTimeout(() => {if (phase === 'ready') panel.remove(); panel = null;}, 250);
+      }
+      if (wrapped) parent.postMessage({type:'eating-load',phase}, '*');
+    }
+  };
+  addEventListener('error', event => {
+    const resource = event.target?.dataset?.gameResource;
+    if (resource) GameLoad.resourceError('未能加载' + resource + '。请检查游戏文件是否完整，或重新加载。');
+    else if (event instanceof ErrorEvent && phase !== 'ready' && !preview) GameLoad.initError();
+  }, true);
+  addEventListener('unhandledrejection', () => {
+    if (phase !== 'ready' && !preview) GameLoad.initError();
+  });
+})();
+</script>
+
+<title>本来没想吃的</title>
+<style>
+:root {background:#5490c5}
+body {position:fixed;inset:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);margin:0;overflow:hidden}
+#screen {position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);overflow:hidden}
+iframe {position:absolute;inset:0;border:0;width:1280px;height:800px;transform-origin:top left}
+</style>
+</head>
+<body>
+<div id="screen"><iframe title="本来没想吃的"></iframe></div>
+<script>
+const game = document.querySelector('iframe');
+const screenFrame = document.querySelector('#screen');
+const options = new URLSearchParams(location.search);
+const page = options.get('page') === 'map' ? 'map' : 'start';
+function fit(){
+ const {clientWidth:width,clientHeight:height} = document.body;
+ const portrait = height > width;
+ const landscapeWidth = portrait ? height : width;
+ const landscapeHeight = portrait ? width : height;
+ const scale = Math.min(landscapeWidth / 1280, landscapeHeight / 800);
+ screenFrame.style.width = landscapeWidth + 'px';
+ screenFrame.style.height = landscapeHeight + 'px';
+ game.style.width = landscapeWidth / scale + 'px';
+ game.style.height = landscapeHeight / scale + 'px';
+ screenFrame.style.transform = 'translate(-50%,-50%)' + (portrait ? ' rotate(90deg)' : '');
+ game.style.transform = 'scale(' + scale + ')';
+}
+new ResizeObserver(fit).observe(document.body);
+fit();
+addEventListener('message', event => {
+ if (event.source !== game.contentWindow || (location.protocol !== 'file:' && event.origin !== location.origin)) return;
+ const {type,phase,detail}=event.data || {};
+ if(type!=='eating-load')return;
+ if(phase==='ready') GameLoad.ready();
+ else if(phase==='initialize') GameLoad.initializing(detail);
+ else if(phase==='resourceError') GameLoad.resourceError(detail);
+ else if(phase==='initError') GameLoad.initError(detail);
+});
+const innerPage = './' + page + '.html?layout=wide' + (options.get('devicePreview') === '1' ? '&devicePreview=1' : '');
+game.addEventListener('load', () => {
+ if (location.protocol === 'file:') return;
+ // The first load can still be about:blank. Only diagnose a failed destination.
+ const documentLoaded=game.contentDocument;
+ if (documentLoaded?.URL === 'about:blank') return;
+ if (documentLoaded?.documentElement.dataset.loadingPage) return;
+ fetch(innerPage,{method:'HEAD'}).then(response=>{
+  if(!response.ok) GameLoad.resourceError('未能下载'+(page==='map'?'地图':'开始页')+'。请重试。');
+ }).catch(()=>GameLoad.resourceError('未能连接到游戏资源。请重试。'));
+});
+game.src=innerPage;
+</script>
+</body>
+</html>
