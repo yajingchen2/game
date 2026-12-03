@@ -995,7 +995,7 @@ async function mountPlayer(choice){
  let asset;
  try{
   const loader=new T.GLTFLoader();
-  asset=await loader.loadAsync('./assets/models/subway/character-'+choice+'.glb');
+  asset=await loader.loadAsync('./assets/models/subway/character-'+choice+'.glb?v=compact-1');
   asset.bounds=measurePassenger(asset.scene);
   if(!(asset.bounds.max.y>asset.bounds.min.y))throw new Error('角色模型尺寸无效');
  }catch(error){
@@ -2654,6 +2654,10 @@ let firstSceneFrame=true;
 function frame(now){
  const dt=Math.min((now-last)/1000,.10);
  last=now;
+ if($('subwayCharacterPicker')?.open){
+  requestAnimationFrame(renderFrame);
+  return;
+ }
  const previousDoor=doorOpen;
  if(!paused){
   if(toastLife>0){
@@ -2733,6 +2737,6 @@ seatMarkers.forEach(g=>g.visible=false);
 
 </script>
 <script defer src="./assets/snack-audio.js"></script>
-<script src="./assets/subway-character-selection.js?v=7"></script>
+<script src="./assets/subway-character-selection.js?v=8"></script>
 <script defer src="./assets/menu-feedback.js?v=3"></script>
 </body></html>
