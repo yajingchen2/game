@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>选一位，去乘车 · 本来没想吃的</title>
 <link rel="stylesheet" href="./assets/campus-fonts.css">
-<link rel="stylesheet" href="./assets/character-picker-layout.css?v=2"><link rel="stylesheet" href="./assets/menu-feedback.css">
+<link rel="stylesheet" href="./assets/character-picker-layout.css?v=2"><link rel="stylesheet" href="./assets/menu-feedback.css?v=2">
 </head><body><main class="page"><header><button class="back" id="back">返回地铁</button><span class="brand">本来没想吃的</span></header><section class="intro"><div class="eyebrow">NEXT STOP · YOUR CHARACTER</div><h1>选个形象，去乘车。</h1><p>选一个你的乘车形象，开启车厢里的小冒险。</p></section><div class="stage" id="stage" aria-label="可左右滑动的动态三维角色预览"><canvas id="preview" aria-label="角色三维预览"></canvas><button class="nav prev" id="prev" aria-label="上一个角色">‹</button><button class="nav next" id="next" aria-label="下一个角色">›</button><div class="status" id="status" role="status">正在加载角色形象…</div></div><section class="info" aria-live="polite"><span class="index" id="index">01 / 05</span><h2 id="name">比奇堡</h2><p id="description">带上快乐，下一站就是好心情。</p></section><nav class="tabs" aria-label="选择角色" id="tabs"></nav><div class="actions"><button class="confirm" id="confirm" disabled>确认形象</button><p class="hint">左右滑动 / 滚轮 / 方向键切换 · 中间角色为当前选择</p></div><footer>下一站，开饭。</footer></main>
 <script src="./assets/vendor/three.min.js"></script><script src="./assets/vendor/GLTFLoader.js"></script>
 <script>
@@ -295,5 +295,5 @@
     disablePreview();
   }
 })();
-</script><script defer src="./assets/menu-feedback.js?v=3"></script>
+</script><script defer src="./assets/menu-feedback.js?v=4"></script>
 </body></html>

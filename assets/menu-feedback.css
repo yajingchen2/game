@@ -31,3 +31,18 @@ body[data-page=map] .scene-label:is(:hover,:focus-visible,.menu-touch-highlight)
   stroke-width:2.5;
 }
 body[data-page=map] #outline feFlood {flood-opacity:.82}
+
+
+/* Keep native press-and-hold controls free of text selection and link previews. */
+html[data-touch] :where(button, a[href], [role="button"]) {
+  -webkit-user-select:none;
+  user-select:none;
+  -webkit-touch-callout:none;
+}
+@media (any-pointer:coarse) {
+  :where(button, a[href], [role="button"]) {
+    -webkit-user-select:none;
+    user-select:none;
+    -webkit-touch-callout:none;
+  }
+}

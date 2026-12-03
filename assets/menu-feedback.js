@@ -8,6 +8,19 @@
     '#storyPlayback', '#board', '#lockerExit', '#skipBoarding',
     '.page :is(.back,.nav,.tab,.confirm,.retry)'
   ].join(',');
+  const touchControl = 'button, a[href], [role="button"]';
+  const coarseInput = matchMedia('(any-pointer:coarse)');
+
+  function suppressTouchSelection(event) {
+    if (!event.target.closest?.(touchControl)) return;
+    if (event.pointerType === 'touch' || event.pointerType === 'pen' ||
+        document.documentElement.hasAttribute('data-touch') || coarseInput.matches) {
+      event.preventDefault();
+    }
+  }
+
+  document.addEventListener('selectstart', suppressTouchSelection);
+  document.addEventListener('contextmenu', suppressTouchSelection);
   const unavailable = ':disabled, [aria-disabled="true"], [inert]';
   let context;
   let clickBuffer;
