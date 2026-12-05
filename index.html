@@ -4,14 +4,205 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>本来没想吃的</title>
-<script>
-const startPage = new URL('./start.html', window.location.href);
-startPage.search = window.location.search;
-startPage.hash = window.location.hash;
-window.location.replace(startPage.href);
-</script>
+<link rel="stylesheet" href="./assets/campus-fonts.css">
+<style>
+html,body { margin:0; width:100%; height:100%; overflow:hidden; background:#5490c5; }
+#gameDisplay { position:fixed; inset:0; overflow:hidden; background:#5490c5; color:white; }
+#gameViewport { position:absolute; inset:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+#gameScreen { position:absolute; top:50%; left:50%; overflow:hidden; }
+#gamePage { position:absolute; inset:0; border:0; transform-origin:0 0; }
+#gamePage:not([src]) { visibility:hidden; }
+#fullscreenToggle { position:absolute; z-index:2; top:12px; right:16px; min-height:44px;
+  padding:0 14px; border:1px solid #ffffff85; border-radius:12px; color:white; background:#21374dd9;
+  font:18px CampusBody,system-ui,sans-serif; cursor:pointer; -webkit-user-select:none;
+  user-select:none; -webkit-touch-callout:none; touch-action:manipulation; }
+#fullscreenToggle:hover { background:#2d5273; }
+#fullscreenToggle:focus-visible { outline:2px solid white; outline-offset:3px; }
+#fullscreenStatus { position:absolute; z-index:2; top:62px; right:16px; max-width:min(270px,60%);
+  padding:8px 12px; border-radius:10px; background:#21374d; font:16px CampusBody,system-ui,sans-serif; }
+#fullscreenStatus:empty { display:none; }
+</style>
+<script src="./assets/game-display.js?v=1"></script>
 </head>
 <body>
-<p>正在进入游戏开始页面…… <a href="./start.html">点击进入</a></p>
+<main id="gameDisplay">
+  <div id="gameViewport">
+    <div id="gameScreen">
+      <iframe id="gamePage" title="本来没想吃的" allow="fullscreen" allowfullscreen></iframe>
+      <button id="fullscreenToggle" type="button" hidden>全屏</button>
+      <div id="fullscreenStatus" role="status"></div>
+    </div>
+  </div>
+  <noscript><p><a href="./start.html">打开游戏开始页</a></p></noscript>
+</main>
+<script>
+(() => {
+  'use strict';
+  const options = new URLSearchParams(location.search);
+  const validPage = page => GameDisplay.pages.includes(page);
+  const preview = options.get('devicePreview') === '1';
+  const touch = preview || navigator.maxTouchPoints > 0 || matchMedia('(any-pointer:coarse)').matches;
+  const display = document.querySelector('#gameDisplay');
+  const viewport = document.querySelector('#gameViewport');
+  const screenArea = document.querySelector('#gameScreen');
+  const frame = document.querySelector('#gamePage');
+  const toggle = document.querySelector('#fullscreenToggle');
+  const status = document.querySelector('#fullscreenStatus');
+  let current;
+  let turning = false;
+  let turnTimeout;
+  let modalObserver;
+  let dialogOpen = false;
+  const routePage = () => {
+    const selected = location.hash.slice(1) || options.get('scene');
+    return validPage(selected) ? selected : 'start';
+  };
+  if (location.protocol === 'file:') {
+    const target = new URL('./' + routePage() + '.html', location.href);
+    target.search = location.search;
+    location.replace(target.href);
+    return;
+  }
+
+  const currentFullscreen = () => document.fullscreenElement || document.webkitFullscreenElement;
+  const requestFullscreen = display.requestFullscreen || display.webkitRequestFullscreen;
+  const exitFullscreen = document.exitFullscreen || document.webkitExitFullscreen;
+  let changingFullscreen = false;
+  function updateToggle() {
+    const fullscreen = Boolean(currentFullscreen());
+    toggle.hidden = current !== 'start' || dialogOpen;
+    toggle.textContent = fullscreen ? '退出全屏' : '全屏';
+    toggle.setAttribute('aria-pressed', String(fullscreen));
+  }
+  toggle.addEventListener('contextmenu', event => {
+    if (touch) event.preventDefault();
+  });
+  toggle.addEventListener('click', async () => {
+    if (changingFullscreen) return;
+    changingFullscreen = true;
+    status.textContent = '';
+    try {
+      if (currentFullscreen()) {
+        await exitFullscreen.call(document);
+      } else {
+        if (!requestFullscreen || document.fullscreenEnabled === false && !display.webkitRequestFullscreen) {
+          throw new Error('Fullscreen unavailable');
+        }
+        await requestFullscreen.call(display);
+        if (touch && !preview && currentFullscreen() === display) {
+          try { await screen.orientation?.lock?.('landscape'); } catch {}
+        }
+      }
+    } catch {
+      status.textContent = '此浏览器暂时无法切换全屏，可以继续游玩。';
+    } finally {
+      changingFullscreen = false;
+      updateToggle();
+    }
+  });
+  function fullscreenChanged() {
+    updateToggle();
+    frame.contentWindow?.dispatchEvent(new Event('game-display-fullscreen'));
+  }
+  document.addEventListener('fullscreenchange', fullscreenChanged);
+  document.addEventListener('webkitfullscreenchange', fullscreenChanged);
+  frame.addEventListener('load', () => {
+    modalObserver?.disconnect();
+    const game = frame.contentDocument;
+    if (!game?.body) return;
+    const update = () => {
+      dialogOpen = Boolean(game.querySelector('dialog[open]'));
+      updateToggle();
+    };
+    if (current === 'start') {
+      modalObserver = new MutationObserver(update);
+      modalObserver.observe(game.body, {subtree:true, attributes:true, attributeFilter:['open']});
+    }
+    update();
+    fullscreenChanged();
+  });
+
+  // Decide phone scaling once so browser toolbars cannot switch modes during play.
+  const phone = touch && Math.min(viewport.clientWidth, viewport.clientHeight) <= 600;
+  function fit() {
+    const { clientWidth, clientHeight } = viewport;
+    if (!clientWidth || !clientHeight) return;
+    const portrait = touch && clientHeight > clientWidth;
+    const width = portrait ? clientHeight : clientWidth;
+    const height = portrait ? clientWidth : clientHeight;
+    const scaledMenu = phone && (current === 'start' || current === 'map');
+    const scale = scaledMenu ? Math.min(width / 1280, height / 800) : 1;
+    screenArea.style.width = width + 'px';
+    screenArea.style.height = height + 'px';
+    screenArea.style.transform = 'translate(-50%,-50%)' + (portrait ? ' rotate(90deg)' : '');
+    frame.style.width = width / scale + 'px';
+    frame.style.height = height / scale + 'px';
+    frame.style.transform = 'scale(' + scale + ')';
+    frame.style.pointerEvents = '';
+    turning = false;
+    clearTimeout(turnTimeout);
+  }
+  function releaseInput() {
+    if (turning) return;
+    turning = true;
+    frame.style.pointerEvents = 'none';
+    frame.contentWindow?.dispatchEvent(new Event('game-display-turn'));
+    // An orientation event can arrive without a viewport change.
+    turnTimeout = setTimeout(() => { frame.style.pointerEvents = ''; turning = false; }, 500);
+  }
+  function show(page, target, push) {
+    current = page;
+    const url = target || new URL('./' + page + '.html', location.href);
+    url.searchParams.delete('layout');
+    url.searchParams.delete('preview');
+    url.searchParams.set('gameShell', '1');
+    if (phone && (page === 'start' || page === 'map')) url.searchParams.set('layout', 'wide');
+    if (preview) url.searchParams.set('devicePreview', '1');
+    if (options.has('previewRevision')) url.searchParams.set('previewRevision', options.get('previewRevision'));
+    dialogOpen = false;
+    if (push) history.pushState({ page }, '', page === 'start' ? location.pathname + location.search : '#' + page);
+    status.textContent = '';
+    fit();
+    updateToggle();
+    if (!frame.hasAttribute('src')) frame.src = url.href;
+    else frame.contentWindow.location.replace(url.href);
+  }
+  const base = new URL('./', location.href);
+  window.LittleBreakGameShell = {
+    isFullscreen: () => Boolean(currentFullscreen()),
+    exit(source) {
+      if (source === frame.contentWindow && currentFullscreen() && exitFullscreen) {
+        Promise.resolve(exitFullscreen.call(document)).catch(() => {});
+      }
+    },
+    navigate(source, href) {
+      if (source !== frame.contentWindow) return false;
+      const url = new URL(href);
+      const page = url.pathname.slice(base.pathname.length, -5);
+      if (!validPage(page) || url.origin !== location.origin ||
+          new URL('./' + page + '.html', base).pathname !== url.pathname) return false;
+      show(page, url, page !== current);
+      return true;
+    },
+    showMap(source) {
+      if (source !== frame.contentWindow || current !== 'start') return;
+      current = 'map';
+      history.pushState({ page:'map' }, '', '#map');
+      status.textContent = '';
+      updateToggle();
+    }
+  };
+  addEventListener('popstate', () => {
+    const page = routePage();
+    if (page !== current) show(page);
+  });
+  GameDisplay.watchResize(fit, { touch: () => touch, release: releaseInput, target: viewport });
+  const first = routePage();
+  const initialURL = new URL('./' + first + '.html', base);
+  initialURL.search = location.search;
+  initialURL.searchParams.delete('scene');
+  show(first, initialURL);
+})();
+</script>
 </body>
 </html>

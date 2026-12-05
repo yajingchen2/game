@@ -33,7 +33,7 @@ iframe {position:absolute;inset:0;display:block;border:0;transform-origin:top le
 <body>
 <header>
   <h1>游戏设备预览</h1>
-  <fieldset aria-label="页面"><button type="button" data-page="start" aria-pressed="false">开始页</button><button type="button" data-page="map" aria-pressed="false">地图</button><button type="button" data-page="classroom" aria-pressed="true">教室</button><button type="button" data-page="subway" aria-pressed="false">地铁</button></fieldset>
+  <fieldset aria-label="页面"><button type="button" data-page="start" aria-pressed="true">开始页</button><button type="button" data-page="map" aria-pressed="false">地图</button><button type="button" data-page="classroom" aria-pressed="false">教室</button><button type="button" data-page="subway" aria-pressed="false">地铁</button></fieldset>
   <fieldset aria-label="设备"><button type="button" data-device="compare" aria-pressed="true">三端对照</button><button type="button" data-device="desktop" aria-pressed="false">电脑网页</button><button type="button" data-device="phone" aria-pressed="false">手机</button><button type="button" data-device="tablet" aria-pressed="false">平板</button></fieldset>
   <fieldset aria-label="持屏方向"><button type="button" data-hold="landscape" aria-pressed="true">横持</button><button type="button" data-hold="portrait" aria-pressed="false">竖持</button></fieldset>
   <p>切换场景会同步更新三端。手机和平板预览可用鼠标模拟单指轻点和拖动。</p>
@@ -41,15 +41,15 @@ iframe {position:absolute;inset:0;display:block;border:0;transform-origin:top le
 <main data-mode="compare">
   <section class="device" data-panel="desktop" aria-labelledby="desktop-label">
     <div class="device-heading"><h2 id="desktop-label">电脑网页</h2><p class="dimensions"></p></div>
-    <div class="frame"><iframe title="电脑网页预览"></iframe></div>
+    <div class="frame"><iframe title="电脑网页预览" allow="fullscreen" allowfullscreen></iframe></div>
   </section>
   <section class="device" data-panel="phone" aria-labelledby="phone-label">
     <div class="device-heading"><h2 id="phone-label">手机</h2><p class="dimensions"></p></div>
-    <div class="frame"><iframe title="手机预览"></iframe></div>
+    <div class="frame"><iframe title="手机预览" allow="fullscreen" allowfullscreen></iframe></div>
   </section>
   <section class="device" data-panel="tablet" aria-labelledby="tablet-label">
     <div class="device-heading"><h2 id="tablet-label">平板</h2><p class="dimensions"></p></div>
-    <div class="frame"><iframe title="平板预览"></iframe></div>
+    <div class="frame"><iframe title="平板预览" allow="fullscreen" allowfullscreen></iframe></div>
   </section>
 </main>
 <script>
@@ -93,7 +93,8 @@ function showPanels(reload = false) {
     if (panel.hidden) {
       game.removeAttribute('src');
     } else if (reload || !game.hasAttribute('src')) {
-      const url = new URL('./' + page + '.html', location.href);
+      const url = new URL('./index.html', location.href);
+      if (page !== 'start') url.searchParams.set('scene', page);
       if (device !== 'desktop') url.searchParams.set('devicePreview', '1');
       url.searchParams.set('previewRevision', previewRevision);
       game.src = url.href;

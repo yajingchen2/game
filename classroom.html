@@ -23,6 +23,7 @@
 .game-load-panel.is-ready {opacity:0; pointer-events:none; transition:opacity .24s ease-out}
 @media(prefers-reduced-motion:reduce){.game-load-panel.is-ready{transition:none}}
 </style>
+<script src="./assets/game-display.js?v=1"></script>
 <script>
 (() => {
   const root = document.documentElement;
@@ -3010,7 +3011,7 @@ if (classroomLayout.preview) {
   }
 
   async function requestLandscape() {
-    if (!classroomLayout.touch || classroomLayout.preview) return;
+    if (GameDisplay.hosted || !classroomLayout.touch || classroomLayout.preview) return;
     try {
       if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
         await document.documentElement.requestFullscreen();
@@ -3737,7 +3738,7 @@ if (classroomLayout.preview) {
       const nextLevel = new URL('./subway.html', location.href);
       if (classroomLayout.preview) nextLevel.searchParams.set('devicePreview', '1');
       window.SnackMusic?.mode('off');
-      location.assign(nextLevel.href);
+      if (!GameDisplay.go(nextLevel)) location.assign(nextLevel.href);
       return;
     }
     void requestLandscape();
@@ -4847,10 +4848,8 @@ if (classroomLayout.preview) {
     classroomLayout.layout();
     clearInput();
   }
-  window.addEventListener('resize', resize);
-  window.visualViewport?.addEventListener('resize', resize);
-  screen.orientation?.addEventListener?.('change', resize);
-  document.addEventListener('fullscreenchange', resize);
+  GameDisplay.watchResize(resize, {touch: () => classroomLayout.touch, release: clearInput});
+  addEventListener('game-display-turn', clearInput);
   new ResizeObserver(() => {
     if (!classroomLayout.touch && lockerFraming && !canvasState.travel) setFov();
   }).observe(lockerFooter);

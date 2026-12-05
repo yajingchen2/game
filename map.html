@@ -22,6 +22,7 @@
 .game-load-panel.is-ready {opacity:0; pointer-events:none; transition:opacity .24s ease-out}
 @media(prefers-reduced-motion:reduce){.game-load-panel.is-ready{transition:none}}
 </style>
+<script src="./assets/game-display.js?v=1"></script>
 <script>
 (() => {
   const root = document.documentElement;
@@ -135,7 +136,7 @@
 <script>
 (() => {
  const params=new URLSearchParams(location.search);
- if (params.has('preview') || params.get('layout')==='wide') return;
+ if (window.GameDisplay.hosted || params.has('preview') || params.get('layout')==='wide') return;
  const phone=Math.min(innerWidth,innerHeight)<=600;
  const simulated=params.get('devicePreview')==='1';
  if(phone&&(simulated||navigator.maxTouchPoints>0||matchMedia('(any-pointer: coarse)').matches)){
@@ -414,7 +415,7 @@ if(new URLSearchParams(location.search).get('devicePreview')==='1'){
  }
 }
 
-if(new URLSearchParams(location.search).get('layout')==='wide'){
+if(!GameDisplay.hosted && new URLSearchParams(location.search).get('layout')==='wide'){
  for(const link of document.querySelectorAll('.map-home,[data-scene][href],#enter')){
   if(link.matches('.map-home')){
    link.setAttribute('href','./phone-fit.html?page=start&menuFeedback=2'+(new URLSearchParams(location.search).get('devicePreview')==='1'?'&devicePreview=1':''));
@@ -477,7 +478,7 @@ mapMain.addEventListener('click', async event=>{
  }
  if (embeddedMap) {
   parent.postMessage({type:'little-break-map-navigate',page:building===school?'./classroom.html':'./subway.html',sceneEntry:animate},'*');
- } else {
+ } else if (!GameDisplay.go(destination)) {
   (link.getAttribute('target')==='_parent'?parent:window).location.assign(destination.href);
  }
 });

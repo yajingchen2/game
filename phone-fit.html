@@ -23,6 +23,7 @@
 .game-load-panel.is-ready {opacity:0; pointer-events:none; transition:opacity .24s ease-out}
 @media(prefers-reduced-motion:reduce){.game-load-panel.is-ready{transition:none}}
 </style>
+<script src="./assets/game-display.js?v=1"></script>
 <script>
 (() => {
   const root = document.documentElement;
@@ -161,7 +162,7 @@ function fit(){
  screenFrame.style.transform = 'translate(-50%,-50%)' + (portrait ? ' rotate(90deg)' : '');
  game.style.transform = 'scale(' + scale + ')';
 }
-new ResizeObserver(fit).observe(document.body);
+GameDisplay.watchResize(fit, {target: document.body});
 fit();
 addEventListener('message', event => {
  if (event.source !== game.contentWindow || (location.protocol !== 'file:' && event.origin !== location.origin)) return;

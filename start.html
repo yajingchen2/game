@@ -20,6 +20,7 @@
 .game-load-panel.is-ready {opacity:0; pointer-events:none; transition:opacity .24s ease-out}
 @media(prefers-reduced-motion:reduce){.game-load-panel.is-ready{transition:none}}
 </style>
+<script src="./assets/game-display.js?v=1"></script>
 <script>
 (() => {
   const root = document.documentElement;
@@ -132,7 +133,7 @@
 <script>
 (() => {
  const params=new URLSearchParams(location.search);
- if (params.has('preview') || params.get('layout')==='wide') return;
+ if (window.GameDisplay.hosted || params.has('preview') || params.get('layout')==='wide') return;
  const phone=Math.min(innerWidth,innerHeight)<=600;
  const simulated=params.get('devicePreview')==='1';
  if(phone&&(simulated||navigator.maxTouchPoints>0||matchMedia('(any-pointer: coarse)').matches)){
@@ -831,24 +832,28 @@ function enterMap(addHistory=true){
  storyVideo.pause();if(story.open)story.close();
  const params=new URLSearchParams(location.search);
  if(params.get('layout')==='wide'){
+  if (GameDisplay.go('./map.html')) return;
   window.parent.location.href='./phone-fit.html?page=map&menuFeedback=2'+(params.get('devicePreview')==='1'?'&devicePreview=1':'');
   return;
  }
  if(enteringMap||mapSceneActive)return;enteringMap=true;
  if(story.open)story.close();
  if(document.documentElement.hasAttribute('data-touch')){
-  location.href='./map.html'+(new URLSearchParams(location.search).has('devicePreview')?'?devicePreview=1':'');
+  if (!GameDisplay.go('./map.html')) location.href='./map.html'+(new URLSearchParams(location.search).has('devicePreview')?'?devicePreview=1':'');
   return;
  }
  const animate=preferences.motion&&!matchMedia('(prefers-reduced-motion: reduce)').matches;
  document.body.classList.add('sliding-to-map');
  mapPreview.contentWindow?.postMessage({type:'little-break-promote-map',animate},'*');
- mapFallback=setTimeout(()=>location.href='./map.html',2200);
+ mapFallback=setTimeout(()=>{if (!GameDisplay.go('./map.html')) location.href='./map.html';},2200);
  enteringMap=addHistory?'push':'restore';
 }
 function finishMapEntry(){
  if(!enteringMap)return;clearTimeout(mapFallback);
- if(enteringMap==='push')history.pushState({mapScene:true},'',location.protocol==='file:'?'#map':'./map.html');
+ if(enteringMap==='push'){
+  if (GameDisplay.hosted) GameDisplay.showMap();
+  else history.pushState({mapScene:true},'',location.protocol==='file:'?'#map':'./map.html');
+ }
  enteringMap=false;mapSceneActive=true;
  document.body.classList.add('map-scene-active');document.body.classList.remove('sliding-to-map');
  document.title='本来没想吃的 · 地图';menu.hidden=true;startFooter.hidden=true;
@@ -871,7 +876,10 @@ addEventListener('message',event=>{
  if(event.source!==mapPreview.contentWindow)return;
  if(event.data?.type==='little-break-enter-map')enterMap();
  if(event.data?.type==='little-break-map-ready')finishMapEntry();
- if(mapSceneActive&&event.data?.type==='little-break-map-navigate'&&['./classroom.html','./subway.html','./start.html'].includes(event.data.page))location.href=event.data.page+(event.data.sceneEntry?'?sceneEntry=1':'');
+ if(mapSceneActive&&event.data?.type==='little-break-map-navigate'&&['./classroom.html','./subway.html','./start.html'].includes(event.data.page)){
+  const next=event.data.page+(event.data.sceneEntry?'?sceneEntry=1':'');
+  if (!GameDisplay.go(next)) location.href=next;
+ }
 });
 addEventListener('popstate',event=>{if(event.state?.mapScene)enterMap(false);else restoreStart()});
 mapPreview.addEventListener('load',()=>{if(location.hash==='#map'&&!mapSceneActive)enterMap(false)});

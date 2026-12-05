@@ -21,6 +21,7 @@
 .game-load-panel.is-ready {opacity:0; pointer-events:none; transition:opacity .24s ease-out}
 @media(prefers-reduced-motion:reduce){.game-load-panel.is-ready{transition:none}}
 </style>
+<script src="./assets/game-display.js?v=1"></script>
 <script>
 (() => {
   const root = document.documentElement;
@@ -2645,9 +2646,8 @@ function resize(){
  camera.updateProjectionMatrix();
  renderer.setSize(subwayLayout.width,subwayLayout.height);
 }
-addEventListener('resize',resize);
-window.visualViewport?.addEventListener('resize',resize);
-screen.orientation?.addEventListener?.('change',resize);
+GameDisplay.watchResize(resize, {touch: () => subwayLayout.touch, release: clearInput});
+addEventListener('game-display-turn', clearInput);
 resize();
 let last=performance.now(),lastShadow=0;
 let firstSceneFrame=true;
