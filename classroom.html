@@ -23,7 +23,7 @@
 .game-load-panel.is-ready {opacity:0; pointer-events:none; transition:opacity .24s ease-out}
 @media(prefers-reduced-motion:reduce){.game-load-panel.is-ready{transition:none}}
 </style>
-<script src="./assets/game-display.js?v=2"></script>
+<script src="./assets/game-display.js?v=3"></script>
 <script>
 (() => {
   const root = document.documentElement;
@@ -477,7 +477,8 @@ const classroomLayout = (() => {
     // A clockwise turn puts the device's right edge at the game's top.
     const edges = rotated ? ['right','bottom','left','top'] : ['top','right','bottom','left'];
     ['top','right','bottom','left'].forEach((edge, index) => {
-      root.style.setProperty('--safe-' + edge, 'env(safe-area-inset-' + edges[index] + ', 0px)');
+      root.style.setProperty('--safe-' + edge,
+        GameDisplay.hosted ? '0px' : 'env(safe-area-inset-' + edges[index] + ', 0px)');
     });
     for (const [name, value] of Object.entries({ 'physical-width':physicalWidth, 'game-width':width, 'game-height':height })) {
       root.style.setProperty('--' + name, value + 'px');

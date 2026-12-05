@@ -8,7 +8,7 @@
 <style>
 html,body { margin:0; width:100%; height:100%; overflow:hidden; overscroll-behavior:none; background:#5490c5; }
 #gameDisplay { position:fixed; inset:0; overflow:hidden; background:#5490c5; color:white; }
-#gameDisplay[data-immersive] {
+#gameDisplay[data-fit-visible] {
   inset:auto; top:var(--visible-top,0px); left:var(--visible-left,0px);
   width:var(--visible-width,100vw); height:var(--visible-height,100vh); height:var(--visible-height,100dvh);
 }
@@ -26,7 +26,7 @@ html,body { margin:0; width:100%; height:100%; overflow:hidden; overscroll-behav
   padding:8px 12px; border-radius:10px; background:#21374d; font:16px CampusBody,system-ui,sans-serif; }
 #fullscreenStatus:empty { display:none; }
 </style>
-<script src="./assets/game-display.js?v=2"></script>
+<script src="./assets/game-display.js?v=3"></script>
 </head>
 <body>
 <main id="gameDisplay">
@@ -73,12 +73,10 @@ html,body { margin:0; width:100%; height:100%; overflow:hidden; overscroll-behav
   const exitFullscreen = document.exitFullscreen || document.webkitExitFullscreen;
   const canRequestNative = Boolean(requestFullscreen && exitFullscreen &&
     (document.fullscreenEnabled ?? document.webkitFullscreenEnabled ?? true));
-  const visibleViewport = window.visualViewport;
   const exitLabel = () => display.hasAttribute('data-immersive') ? '退出沉浸模式' :
     currentFullscreen() ? '退出全屏' : '';
   let nativeUnavailable = !canRequestNative;
   let changingFullscreen = false;
-  let viewportFrame = 0;
   let statusTimer;
 
   function updateToggle() {
@@ -94,27 +92,12 @@ html,body { margin:0; width:100%; height:100%; overflow:hidden; overscroll-behav
     if (message) statusTimer = setTimeout(() => { status.textContent = ''; }, 4200);
   }
 
-  function syncVisibleArea() {
-    viewportFrame = 0;
-    if (!display.hasAttribute('data-immersive') || !visibleViewport) return;
-    const { offsetTop, offsetLeft, width, height } = visibleViewport;
-    for (const [name, value] of Object.entries({ top:offsetTop, left:offsetLeft, width, height })) {
-      display.style.setProperty('--visible-' + name, value + 'px');
-    }
-  }
+  const syncVisibleArea = GameDisplay.followVisibleViewport(display, () =>
+    display.hasAttribute('data-fit-visible'));
 
   function setImmersive(enabled) {
     display.toggleAttribute('data-immersive', enabled);
-    syncVisibleArea();
     fullscreenChanged();
-  }
-
-  visibleViewport?.addEventListener('scroll', scheduleVisibleArea);
-  visibleViewport?.addEventListener('resize', scheduleVisibleArea);
-  function scheduleVisibleArea() {
-    if (!viewportFrame && display.hasAttribute('data-immersive')) {
-      viewportFrame = requestAnimationFrame(syncVisibleArea);
-    }
   }
 
   // Older WebKit methods return void and report success through a fullscreen event.
@@ -175,6 +158,9 @@ html,body { margin:0; width:100%; height:100%; overflow:hidden; overscroll-behav
       display.removeAttribute('data-immersive');
       tellPlayer();
     }
+    display.toggleAttribute('data-fit-visible', !currentFullscreen() &&
+      (touch || display.hasAttribute('data-immersive')));
+    syncVisibleArea();
     updateToggle();
     frame.contentWindow?.dispatchEvent(new Event('game-display-fullscreen'));
   }
@@ -196,22 +182,18 @@ html,body { margin:0; width:100%; height:100%; overflow:hidden; overscroll-behav
     fullscreenChanged();
   });
 
-  // Decide phone scaling once so browser toolbars cannot switch modes during play.
-  const phone = touch && Math.min(viewport.clientWidth, viewport.clientHeight) <= 600;
+  // Decide phone menu scaling once so browser toolbars cannot switch its layout.
+  const phone = touch && Math.min(display.clientWidth, display.clientHeight) <= 600;
   function fit() {
     const { clientWidth, clientHeight } = viewport;
     if (!clientWidth || !clientHeight) return;
-    const portrait = touch && clientHeight > clientWidth;
+    const portrait = touch && display.clientHeight > display.clientWidth;
     const width = portrait ? clientHeight : clientWidth;
     const height = portrait ? clientWidth : clientHeight;
     const scaledMenu = phone && (current === 'start' || current === 'map');
-    const scale = scaledMenu ? Math.min(width / 1280, height / 800) : 1;
-    screenArea.style.width = width + 'px';
-    screenArea.style.height = height + 'px';
-    screenArea.style.transform = 'translate(-50%,-50%)' + (portrait ? ' rotate(90deg)' : '');
-    frame.style.width = width / scale + 'px';
-    frame.style.height = height / scale + 'px';
-    frame.style.transform = 'scale(' + scale + ')';
+    const playing = touch && (current === 'classroom' || current === 'subway');
+    GameDisplay.landscapeFrame(screenArea, frame, width, height, portrait,
+      scaledMenu ? 1280 : 0, scaledMenu ? 800 : playing ? 360 : 0);
     frame.style.pointerEvents = '';
     turning = false;
     clearTimeout(turnTimeout);
@@ -269,6 +251,7 @@ html,body { margin:0; width:100%; height:100%; overflow:hidden; overscroll-behav
     const page = routePage();
     if (page !== current) show(page);
   });
+  fullscreenChanged();
   GameDisplay.watchResize(fit, { touch: () => touch, release: releaseInput, target: viewport });
   const first = routePage();
   const initialURL = new URL('./' + first + '.html', base);

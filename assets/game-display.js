@@ -10,6 +10,48 @@
     return host.navigate(window, new URL(destination, location.href).href);
   }
 
+  // Browser chrome and the physical screen cutouts are both outside the playable area.
+  function followVisibleViewport(element, active = () => true) {
+    const viewport = window.visualViewport;
+    let frame = 0;
+
+    function update() {
+      frame = 0;
+      if (!active() || !viewport || viewport.width < 1 || viewport.height < 1) {
+        element.style.removeProperty('--visible-top');
+        element.style.removeProperty('--visible-left');
+        element.style.removeProperty('--visible-width');
+        element.style.removeProperty('--visible-height');
+        return;
+      }
+      const { offsetTop, offsetLeft, width, height } = viewport;
+      for (const [name, value] of Object.entries({ top:offsetTop, left:offsetLeft, width, height })) {
+        element.style.setProperty('--visible-' + name, value + 'px');
+      }
+    }
+
+    function schedule() {
+      if (!frame) frame = requestAnimationFrame(update);
+    }
+
+    viewport?.addEventListener('resize', schedule);
+    viewport?.addEventListener('scroll', schedule);
+    addEventListener('resize', schedule);
+    update();
+    return schedule;
+  }
+
+  function landscapeFrame(screen, frame, width, height, rotate, minWidth = 0, minHeight = 0) {
+    if (width < 1 || height < 1) return;
+    const scale = Math.min(1, minWidth ? width / minWidth : 1, minHeight ? height / minHeight : 1);
+    screen.style.width = width + 'px';
+    screen.style.height = height + 'px';
+    screen.style.transform = 'translate(-50%,-50%)' + (rotate ? ' rotate(90deg)' : '');
+    frame.style.width = width / scale + 'px';
+    frame.style.height = height / scale + 'px';
+    frame.style.transform = scale === 1 ? 'none' : 'scale(' + scale + ')';
+  }
+
   // Keep the canvas and its touch coordinate system in sync during a turn.
   function watchResize(apply, { touch = () => true, release, target } = {}) {
     let frame = 0, timer = 0, settling = false;
@@ -83,7 +125,7 @@
   }
 
   window.GameDisplay = {
-    hosted: Boolean(host), go, watchResize, pages,
+    hosted: Boolean(host), go, watchResize, followVisibleViewport, landscapeFrame, pages,
     showMap: () => host?.showMap(window)
   };
 })();

@@ -23,7 +23,7 @@
 .game-load-panel.is-ready {opacity:0; pointer-events:none; transition:opacity .24s ease-out}
 @media(prefers-reduced-motion:reduce){.game-load-panel.is-ready{transition:none}}
 </style>
-<script src="./assets/game-display.js?v=2"></script>
+<script src="./assets/game-display.js?v=3"></script>
 <script>
 (() => {
   const root = document.documentElement;
@@ -137,32 +137,31 @@
 <title>本来没想吃的</title>
 <style>
 :root {background:#5490c5}
-body {position:fixed;inset:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);margin:0;overflow:hidden}
+body {margin:0;overflow:hidden;overscroll-behavior:none}
+#visibleArea {position:fixed;overflow:hidden;top:var(--visible-top,0px);left:var(--visible-left,0px);
+ width:var(--visible-width,100vw);height:var(--visible-height,100vh);height:var(--visible-height,100dvh)}
+#safeArea {position:absolute;inset:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
 #screen {position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);overflow:hidden}
 iframe {position:absolute;inset:0;border:0;width:1280px;height:800px;transform-origin:top left}
 </style>
 </head>
 <body>
-<div id="screen"><iframe title="本来没想吃的"></iframe></div>
+<div id="visibleArea"><div id="safeArea"><div id="screen"><iframe title="本来没想吃的"></iframe></div></div></div>
 <script>
 const game = document.querySelector('iframe');
 const screenFrame = document.querySelector('#screen');
 const options = new URLSearchParams(location.search);
 const page = options.get('page') === 'map' ? 'map' : 'start';
-function fit(){
- const {clientWidth:width,clientHeight:height} = document.body;
- const portrait = height > width;
- const landscapeWidth = portrait ? height : width;
- const landscapeHeight = portrait ? width : height;
- const scale = Math.min(landscapeWidth / 1280, landscapeHeight / 800);
- screenFrame.style.width = landscapeWidth + 'px';
- screenFrame.style.height = landscapeHeight + 'px';
- game.style.width = landscapeWidth / scale + 'px';
- game.style.height = landscapeHeight / scale + 'px';
- screenFrame.style.transform = 'translate(-50%,-50%)' + (portrait ? ' rotate(90deg)' : '');
- game.style.transform = 'scale(' + scale + ')';
+const visible = document.querySelector('#visibleArea');
+const safe = document.querySelector('#safeArea');
+GameDisplay.followVisibleViewport(visible);
+function fit() {
+ const {clientWidth,clientHeight} = safe;
+ const portrait = visible.clientHeight > visible.clientWidth;
+ GameDisplay.landscapeFrame(screenFrame, game,
+  portrait ? clientHeight : clientWidth, portrait ? clientWidth : clientHeight, portrait, 1280, 800);
 }
-GameDisplay.watchResize(fit, {target: document.body});
+GameDisplay.watchResize(fit, {target: safe});
 fit();
 addEventListener('message', event => {
  if (event.source !== game.contentWindow || (location.protocol !== 'file:' && event.origin !== location.origin)) return;
