@@ -61,10 +61,13 @@
       const exit = document.createElement('button');
       exit.type = 'button';
       exit.className = 'menu-option';
-      exit.textContent = '退出全屏';
       exit.onclick = () => host.exit(window);
       pause.append(exit);
-      const update = () => { exit.style.display = host.isFullscreen() ? '' : 'none'; };
+      const update = () => {
+        const label = host.exitLabel?.() || (host.isFullscreen?.() ? '退出全屏' : '');
+        exit.textContent = label;
+        exit.hidden = !label;
+      };
       addEventListener('game-display-fullscreen', update);
       update();
     }, { once:true });

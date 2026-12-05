@@ -6,8 +6,12 @@
 <title>本来没想吃的</title>
 <link rel="stylesheet" href="./assets/campus-fonts.css">
 <style>
-html,body { margin:0; width:100%; height:100%; overflow:hidden; background:#5490c5; }
+html,body { margin:0; width:100%; height:100%; overflow:hidden; overscroll-behavior:none; background:#5490c5; }
 #gameDisplay { position:fixed; inset:0; overflow:hidden; background:#5490c5; color:white; }
+#gameDisplay[data-immersive] {
+  inset:auto; top:var(--visible-top,0px); left:var(--visible-left,0px);
+  width:var(--visible-width,100vw); height:var(--visible-height,100vh); height:var(--visible-height,100dvh);
+}
 #gameViewport { position:absolute; inset:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
 #gameScreen { position:absolute; top:50%; left:50%; overflow:hidden; }
 #gamePage { position:absolute; inset:0; border:0; transform-origin:0 0; }
@@ -22,7 +26,7 @@ html,body { margin:0; width:100%; height:100%; overflow:hidden; background:#5490
   padding:8px 12px; border-radius:10px; background:#21374d; font:16px CampusBody,system-ui,sans-serif; }
 #fullscreenStatus:empty { display:none; }
 </style>
-<script src="./assets/game-display.js?v=1"></script>
+<script src="./assets/game-display.js?v=2"></script>
 </head>
 <body>
 <main id="gameDisplay">
@@ -67,40 +71,110 @@ html,body { margin:0; width:100%; height:100%; overflow:hidden; background:#5490
   const currentFullscreen = () => document.fullscreenElement || document.webkitFullscreenElement;
   const requestFullscreen = display.requestFullscreen || display.webkitRequestFullscreen;
   const exitFullscreen = document.exitFullscreen || document.webkitExitFullscreen;
+  const canRequestNative = Boolean(requestFullscreen && exitFullscreen &&
+    (document.fullscreenEnabled ?? document.webkitFullscreenEnabled ?? true));
+  const visibleViewport = window.visualViewport;
+  const exitLabel = () => display.hasAttribute('data-immersive') ? '退出沉浸模式' :
+    currentFullscreen() ? '退出全屏' : '';
+  let nativeUnavailable = !canRequestNative;
   let changingFullscreen = false;
+  let viewportFrame = 0;
+  let statusTimer;
+
   function updateToggle() {
-    const fullscreen = Boolean(currentFullscreen());
+    const label = exitLabel();
     toggle.hidden = current !== 'start' || dialogOpen;
-    toggle.textContent = fullscreen ? '退出全屏' : '全屏';
-    toggle.setAttribute('aria-pressed', String(fullscreen));
+    toggle.textContent = label || (nativeUnavailable ? '沉浸模式' : '全屏');
+    toggle.setAttribute('aria-pressed', String(Boolean(label)));
   }
+
+  function tellPlayer(message = '') {
+    clearTimeout(statusTimer);
+    status.textContent = message;
+    if (message) statusTimer = setTimeout(() => { status.textContent = ''; }, 4200);
+  }
+
+  function syncVisibleArea() {
+    viewportFrame = 0;
+    if (!display.hasAttribute('data-immersive') || !visibleViewport) return;
+    const { offsetTop, offsetLeft, width, height } = visibleViewport;
+    for (const [name, value] of Object.entries({ top:offsetTop, left:offsetLeft, width, height })) {
+      display.style.setProperty('--visible-' + name, value + 'px');
+    }
+  }
+
+  function setImmersive(enabled) {
+    display.toggleAttribute('data-immersive', enabled);
+    syncVisibleArea();
+    fullscreenChanged();
+  }
+
+  visibleViewport?.addEventListener('scroll', scheduleVisibleArea);
+  visibleViewport?.addEventListener('resize', scheduleVisibleArea);
+  function scheduleVisibleArea() {
+    if (!viewportFrame && display.hasAttribute('data-immersive')) {
+      viewportFrame = requestAnimationFrame(syncVisibleArea);
+    }
+  }
+
+  // Older WebKit methods return void and report success through a fullscreen event.
+  function requestNative() {
+    return new Promise(resolve => {
+      const events = ['fullscreenchange', 'webkitfullscreenchange', 'fullscreenerror', 'webkitfullscreenerror'];
+      const timer = setTimeout(settle, 900);
+      function settle() {
+        clearTimeout(timer);
+        events.forEach(type => document.removeEventListener(type, settle));
+        resolve(currentFullscreen() === display);
+      }
+      events.forEach(type => document.addEventListener(type, settle));
+      try {
+        const result = requestFullscreen.call(display);
+        if (result?.then) result.then(settle, settle);
+        else if (currentFullscreen() === display) settle();
+      } catch {
+        settle();
+      }
+    });
+  }
+
+  async function leaveDisplayMode() {
+    tellPlayer();
+    if (display.hasAttribute('data-immersive')) setImmersive(false);
+    else if (currentFullscreen() === display) {
+      try { await exitFullscreen.call(document); } catch {}
+    }
+  }
+
   toggle.addEventListener('contextmenu', event => {
     if (touch) event.preventDefault();
   });
   toggle.addEventListener('click', async () => {
     if (changingFullscreen) return;
     changingFullscreen = true;
-    status.textContent = '';
+    tellPlayer();
     try {
-      if (currentFullscreen()) {
-        await exitFullscreen.call(document);
-      } else {
-        if (!requestFullscreen || document.fullscreenEnabled === false && !display.webkitRequestFullscreen) {
-          throw new Error('Fullscreen unavailable');
-        }
-        await requestFullscreen.call(display);
-        if (touch && !preview && currentFullscreen() === display) {
+      if (exitLabel()) {
+        await leaveDisplayMode();
+      } else if (!nativeUnavailable && await requestNative()) {
+        if (touch && !preview) {
           try { await screen.orientation?.lock?.('landscape'); } catch {}
         }
+      } else {
+        nativeUnavailable = true;
+        setImmersive(true);
+        tellPlayer('已铺满可用画面，浏览器工具栏可能仍会显示。');
       }
-    } catch {
-      status.textContent = '此浏览器暂时无法切换全屏，可以继续游玩。';
     } finally {
       changingFullscreen = false;
       updateToggle();
     }
   });
   function fullscreenChanged() {
+    if (currentFullscreen() === display && display.hasAttribute('data-immersive')) {
+      display.removeAttribute('data-immersive');
+      tellPlayer();
+    }
     updateToggle();
     frame.contentWindow?.dispatchEvent(new Event('game-display-fullscreen'));
   }
@@ -169,11 +243,10 @@ html,body { margin:0; width:100%; height:100%; overflow:hidden; background:#5490
   }
   const base = new URL('./', location.href);
   window.LittleBreakGameShell = {
-    isFullscreen: () => Boolean(currentFullscreen()),
+    exitLabel,
+    isFullscreen: () => Boolean(exitLabel()),
     exit(source) {
-      if (source === frame.contentWindow && currentFullscreen() && exitFullscreen) {
-        Promise.resolve(exitFullscreen.call(document)).catch(() => {});
-      }
+      if (source === frame.contentWindow) void leaveDisplayMode();
     },
     navigate(source, href) {
       if (source !== frame.contentWindow) return false;
